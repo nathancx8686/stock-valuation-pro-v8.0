@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>AAPL | Apple Inc. — 完整估值分析 (Step 0-18)</title>
+<style>
+:root { --bg:#1a1e2e; --card:#232838; --border:#3a3f52; --text:#e8ecf4; --text2:#9da5b4; --accent:#6baaff; --green:#4cc764; --red:#f86057; --yellow:#e0a830; --purple:#c49aff; }
+*{margin:0;padding:0;box-sizing:border-box;}
+body{background:var(--bg);color:var(--text);font-family:'Inter','Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;font-size:14px;line-height:1.7;}
+.banner{background:linear-gradient(135deg,#252b3d 0%,#1e2333 100%);padding:40px 32px;border-bottom:2px solid var(--accent);}
+.banner h1{font-size:32px;font-weight:800;letter-spacing:-0.5px;}
+.banner .ticker{color:var(--accent);}
+.banner .subtitle{color:var(--text2);font-size:16px;margin-top:4px;}
+.banner .meta{margin-top:12px;display:flex;gap:20px;flex-wrap:wrap;color:var(--text2);font-size:13px;}
+.container{max-width:1200px;margin:0 auto;padding:24px 20px;}
+.section{background:var(--card);border:1px solid var(--border);border-radius:12px;margin-bottom:20px;overflow:hidden;}
+.section-header{display:flex;align-items:center;justify-content:space-between;padding:14px 24px;border-bottom:1px solid var(--border);background:rgba(0,0,0,0.1);}
+.section-header h2{font-size:18px;font-weight:600;}
+.badge{font-size:11px;padding:2px 8px;border-radius:12px;font-weight:600;}
+.badge-blue{background:#243e62;color:var(--accent);}
+.badge-green{background:#1e3d2e;color:var(--green);}
+.badge-red{background:#3e2020;color:var(--red);}
+.badge-yellow{background:#3e3420;color:var(--yellow);}
+.badge-purple{background:#2d2540;color:var(--purple);}
+.section-body{padding:20px 24px;}
+table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums;}
+th,td{padding:7px 10px;text-align:right;border-bottom:1px solid var(--border);white-space:nowrap;}
+th{color:var(--text2);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:0.3px;background:rgba(0,0,0,0.15);position:sticky;top:0;}
+td:first-child,th:first-child{text-align:left;position:sticky;left:0;background:var(--card);z-index:1;min-width:140px;}
+th:first-child{background:rgba(30,35,51,0.97);z-index:2;}
+tr:hover td{background:rgba(88,166,255,0.04);}
+tr.bold td{font-weight:700;}
+tr.spacer td{border-bottom:none;height:8px;padding:0;}
+tr.highlight td{background:rgba(63,185,80,0.06);}
+.neg{color:var(--red);}
+.pos{color:var(--green);}
+.muted{color:var(--text2);}
+.scroll-x{overflow-x:auto;}
+.grid-2{display:grid;grid-template-columns:1fr 1fr;gap:16px;}
+@media(max-width:900px){.grid-2{grid-template-columns:1fr;}}
+.grid-3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;}
+@media(max-width:900px){.grid-3{grid-template-columns:1fr;}}
+.code-block{background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:16px 20px;font-family:'Cascadia Code','Fira Code','Consolas',monospace;font-size:13px;line-height:1.6;white-space:pre;overflow-x:auto;}
+.score-row{display:flex;align-items:center;gap:12px;margin-bottom:8px;}
+.score-label{width:180px;font-size:13px;}
+.score-bar{flex:1;height:8px;background:var(--border);border-radius:4px;}
+.score-fill{height:100%;border-radius:4px;}
+.score-val{width:50px;text-align:right;font-weight:700;font-size:14px;}
+.tag{display:inline-block;padding:3px 10px;border-radius:6px;font-size:12px;font-weight:600;margin:2px 4px 2px 0;}
+.tag-green{background:#1e3d2e;color:var(--green);}
+.tag-red{background:#3e2020;color:var(--red);}
+.tag-blue{background:#243e62;color:var(--accent);}
+.tag-yellow{background:#3e3420;color:var(--yellow);}
+.tag-purple{background:#2d2540;color:var(--purple);}
+.pill-grid{display:flex;flex-wrap:wrap;gap:8px;}
+.pill{background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:10px 16px;text-align:center;min-width:120px;}
+.pill .pname{font-size:12px;color:var(--text2);margin-bottom:2px;}
+.pill .pval{font-size:18px;font-weight:700;}
+.pill .ppct{font-size:12px;color:var(--text2);}
+.kpi-strip{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:20px;}
+.kpi{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:12px 18px;min-width:130px;flex:1;}
+.kpi .label{font-size:11px;color:var(--text2);text-transform:uppercase;letter-spacing:0.5px;}
+.kpi .value{font-size:20px;font-weight:700;margin-top:2px;}
+.kpi .value.accent{color:var(--accent);}
+.kpi .value.green{color:var(--green);}
+.kpi .value.red{color:var(--red);}
+.verdict-box{background:linear-gradient(135deg,#1e2333,#252b3d);border:2px solid var(--accent);border-radius:12px;padding:28px 32px;margin:20px 0;text-align:center;}
+.verdict-box .rating{font-size:42px;font-weight:800;margin:12px 0;}
+.verdict-box .rating.hold{color:var(--yellow);}
+.verdict-box .rating.buy{color:var(--green);}
+.verdict-box .rating.sell{color:var(--red);}
+.scenario-table{width:100%;border-collapse:collapse;}
+.scenario-table th{background:rgba(0,0,0,0.2);padding:10px 14px;font-size:13px;}
+.scenario-table td{padding:10px 14px;font-size:14px;}
+.scenario-table .bull{background:rgba(76,199,100,0.08);}
+.scenario-table .base{background:rgba(107,170,255,0.08);}
+.scenario-table .bear{background:rgba(248,96,87,0.08);}
+h3{font-size:15px;color:var(--accent);margin:20px 0 10px;font-weight:600;}
+h4{font-size:14px;color:var(--text2);margin:16px 0 8px;font-weight:600;}
+p,li{line-height:1.7;margin-bottom:6px;}
+ul{padding-left:20px;}
+.step-divider{text-align:center;padding:20px 0;color:var(--text2);font-size:12px;letter-spacing:2px;text-transform:uppercase;}
+.footnote{color:var(--text2);font-size:12px;margin-top:12px;}
+.analyst-bar{display:flex;height:24px;border-radius:6px;overflow:hidden;margin:8px 0;max-width:400px;}
+.analyst-bar .buy{background:var(--green);}
+.analyst-bar .hold{background:var(--yellow);}
+.analyst-bar .sell{background:var(--red);}
+@media print{body{background:#fff;color:#111;}.banner{background:#f5f5f5;}.section,.kpi{border-color:#ddd;background:#fff;}td:first-child,th:first-child{background:#fff;}th{background:#f5f5f5;}}
+</style></head><body>
+
+<!-- BANNER -->
+<div class="banner">
+  <h1><span class="ticker">AAPL</span> | Apple Inc.</h1>
+  <div class="subtitle">完整估值分析报告 — Step 0 至 Step 18</div>
+  <div class="meta">
+    <span>生成日期: 2026-06-05</span>
+    <span>数据源: FMP Premium 本地缓存</span>
+    <span>股价: $300.23</span>
+    <span>Technology / Consumer Electronics</span>
+  </div>
+</div>
+
+<div class="container">
+
+<!-- KPI STRIP -->
+<div class="kpi-strip">
+  <div class="kpi"><div class="label">股价</div><div class="value">$300.23</div></div>
+  <div class="kpi"><div class="label">市值</div><div class="value">$4.41T</div></div>
+  <div class="kpi"><div class="label">GAAP PE (TTM)</div><div class="value">36.3x</div></div>
+  <div class="kpi"><div class="label">Fwd PE (FY26E)</div><div class="value accent">34.4x</div></div>
+  <div class="kpi"><div class="label">TTM 营收</div><div class="value">$451B</div></div>
+  <div class="kpi"><div class="label">TTM EPS</div><div class="value">$8.27</div></div>
+  <div class="kpi"><div class="label">Piotroski</div><div class="value green">9/9</div></div>
+  <div class="kpi"><div class="label">财务健康</div><div class="value green">8.4/10</div></div>
+</div>
+
+<!-- ============================================================ -->
+<!-- VERDICT BOX -->
+<!-- ============================================================ -->
+<div class="verdict-box">
+  <div style="font-size:14px;color:var(--text2);text-transform:uppercase;letter-spacing:2px;">投资建议</div>
+  <div class="rating hold">HOLD</div>
+  <div style="font-size:16px;margin-bottom:8px;">Base Case 目标价: <strong style="color:var(--accent);">$339</strong> (+12.9%)</div>
+  <div style="font-size:14px;color:var(--text2);">5年预期年化回报(含股息): +4.3%/yr | 风险回报比: 2.2x</div>
+  <div style="margin-top:12px;font-size:13px;color:var(--text2);">世界级企业，估值已充分反映品质溢价。当前价格为"公允价"而非"便宜价"。</div>
+</div>
+
+<!-- ============================================================ -->
+<!-- STEP 0: DATA PREP -->
+<!-- ============================================================ -->
+<div class="section">
+  <div class="section-header"><h2>Step 0: 数据准备 & 快照</h2><span class="badge badge-blue">Overview</span></div>
+  <div class="section-body">
+
+    <h3>TTM 手动验证</h3>
+    <div class="code-block">TTM Revenue = Q2'26 + Q1'26 + Q4'25 + Q3'25
+            = 111.2 + 143.8 + 102.5 + 94.0 = <span style="color:var(--green)">$451.4B ✓</span>
+TTM NI      = 29.6 + 42.1 + 27.5 + 23.4 = $122.6B
+TTM EPS     = 2.01 + 2.84 + 1.85 + 1.57 = $8.27
+GAAP PE     = $300.23 / $8.27 = <span style="color:var(--accent)">36.3x</span></div>
+
+    <div class="grid-2" style="margin-top:20px;">
+      <div>
+        <h4>产品营收构成 (FY2025)</h4>
+        <div class="pill-grid">
+          <div class="pill"><div class="pname">iPhone</div><div class="pval">$210B</div><div class="ppct">50%</div></div>
+          <div class="pill"><div class="pname">Services</div><div class="pval" style="color:var(--accent)">$109B</div><div class="ppct">26%</div></div>
+          <div class="pill"><div class="pname">Wearables</div><div class="pval">$36B</div><div class="ppct">9%</div></div>
+          <div class="pill"><div class="pname">Mac</div><div class="pval">$34B</div><div class="ppct">8%</div></div>
+          <div class="pill"><div class="pname">iPad</div><div class="pval">$28B</div><div class="ppct">7%</div></div>
+        </div>
+      </div>
+      <div>
+        <h4>地区营收构成 (FY2025)</h4>
+        <div class="pill-grid">
+          <div class="pill"><div class="pname">Americas</div><div class="pval">$178B</div><div class="ppct">43%</div></div>
+          <div class="pill"><div class="pname">Europe</div><div class="pval">$111B</div><div class="ppct">27%</div></div>
+          <div class="pill"><div class="pname">Greater China</div><div class="pval">$64B</div><div class="ppct">15%</div></div>
+          <div class="pill"><div class="pname">Japan</div><div class="pval">$29B</div><div class="ppct">7%</div></div>
+          <div class="pill"><div class="pname">Rest of APAC</div><div class="pval">$34B</div><div class="ppct">8%</div></div>
+        </div>
+      </div>
+    </div>
+
+    <h4 style="margin-top:20px;">分析师共识</h4>
+    <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;">
+      <span class="tag tag-green">BUY</span>
+      <span style="color:var(--text2);font-size:13px;">Strong Buy 1 / Buy 69 / Hold 33 / Sell 7</span>
+      <span style="font-size:13px;">目标价: <strong>$324</strong> <span class="muted">($253 - $400)</span></span>
+    </div>
+    <div class="analyst-bar" style="max-width:400px;margin-top:8px;">
+      <div class="buy" style="width:64%"></div>
+      <div class="hold" style="width:30%"></div>
+      <div class="sell" style="width:6%"></div>
+    </div>
+
+    <h4 style="margin-top:20px;">前瞻预测</h4>
+    <table style="max-width:650px;">
+      <tr><th>财年</th><th>营收</th><th>YoY</th><th>EPS</th><th>YoY</th><th>分析师数</th></tr>
+      <tr><td>FY2026</td><td>$476B</td><td class="pos">+14.3%</td><td>$8.72</td><td class="pos">+16.9%</td><td>26</td></tr>
+      <tr><td>FY2027</td><td>$515B</td><td class="pos">+8.2%</td><td>$9.57</td><td class="pos">+9.8%</td><td>31</td></tr>
+      <tr><td>FY2028</td><td>$547B</td><td class="pos">+6.1%</td><td>$10.51</td><td class="pos">+9.8%</td><td>21</td></tr>
+      <tr><td>FY2029</td><td>$595B</td><td class="pos">+8.8%</td><td>$11.62</td><td class="pos">+10.6%</td><td>13</td></tr>
+      <tr><td>FY2030</td><td>$628B</td><td class="pos">+5.5%</td><td>$12.60</td><td class="pos">+8.4%</td><td>17</td></tr>
+    </table>
+  </div>
+</div>
+
+<!-- ============================================================ -->
+<!-- STEPS 1-4: QUALITATIVE -->
+<!-- ============================================================ -->
+<div class="section">
+  <div class="section-header"><h2>Steps 1-4: 定性分析</h2><span class="badge badge-purple">护城河 & 竞争优势</span></div>
+  <div class="section-body">
+
+    <h3>Step 1: 商业模式</h3>
+    <p>Apple是全球最大的消费电子公司+快速增长的服务平台。核心战略是通过高端硬件（iPhone/Mac/iPad/Watch）构建封闭生态，再在22亿活跃设备上叠加高利润率的Services收入（App Store/iCloud/Apple Music/Apple TV+/Apple Pay）。</p>
+    <p><strong>通俗解释</strong>: Apple像高端购物中心开发商——先建最漂亮的商场(iPhone)吸引高消费力顾客，顾客习惯后就开始收租金(Services)。<strong>核心驱动力</strong>: iPhone占50%+收入，但增长引擎是Services（26%占比，13%+ YoY，~75% GM）。</p>
+
+    <h3>Step 2: 竞争格局</h3>
+    <table style="max-width:700px;">
+      <tr><th style="text-align:left">竞争对手</th><th>领域</th><th>威胁</th><th>说明</th></tr>
+      <tr><td>Samsung</td><td>手机/平板</td><td><span class="tag tag-yellow">中</span></td><td>安卓最大对手，但品牌溢价远低于Apple</td></tr>
+      <tr><td>Google</td><td>AI/搜索/软件</td><td><span class="tag tag-yellow">中高</span></td><td>Pixel硬件弱但AI竞争加剧</td></tr>
+      <tr><td>Huawei</td><td>中国手机</td><td><span class="tag tag-yellow">中</span></td><td>中国市场正蚕食Apple份额</td></tr>
+      <tr><td>Microsoft</td><td>PC/云/AI</td><td><span class="tag tag-green">低</span></td><td>互补多于竞争</td></tr>
+    </table>
+
+    <h3>Step 3: 护城河评分</h3>
+    <div style="margin:16px 0;">
+      <div class="score-row"><span class="score-label">品牌力</span><div class="score-bar"><div class="score-fill" style="width:90%;background:var(--green);"></div></div><span class="score-val" style="color:var(--green)">9/10</span></div>
+      <div class="score-row"><span class="score-label">转换成本</span><div class="score-bar"><div class="score-fill" style="width:90%;background:var(--green);"></div></div><span class="score-val" style="color:var(--green)">9/10</span></div>
+      <div class="score-row"><span class="score-label">网络效应</span><div class="score-bar"><div class="score-fill" style="width:70%;background:var(--accent);"></div></div><span class="score-val" style="color:var(--accent)">7/10</span></div>
+      <div class="score-row"><span class="score-label">规模经济</span><div class="score-bar"><div class="score-fill" style="width:80%;background:var(--green);"></div></div><span class="score-val" style="color:var(--green)">8/10</span></div>
+      <div class="score-row"><span class="score-label">专利/技术壁垒</span><div class="score-bar"><div class="score-fill" style="width:70%;background:var(--accent);"></div></div><span class="score-val" style="color:var(--accent)">7/10</span></div>
+      <div style="border-top:1px solid var(--border);margin-top:12px;padding-top:12px;">
+        <div class="score-row"><span class="score-label" style="font-weight:700;">护城河总评</span><div class="score-bar"><div class="score-fill" style="width:80%;background:linear-gradient(90deg,var(--green),var(--accent));"></div></div><span class="score-val" style="color:var(--green);font-size:18px;">8.0</span></div>
+      </div>
+    </div>
+    <p class="muted">为什么不是9分: AI落后(Siri vs ChatGPT)、中国市场下滑、App Store监管压力。<br>为什么不是7分: 品牌+生态锁定几乎无法复制，22亿装机量+$109B服务收入=世界最强消费者粘性。</p>
+
+    <h3>Step 4: 优缺点</h3>
+    <div class="grid-2">
+      <div>
+        <h4 style="color:var(--green)">优点 (Pros)</h4>
+        <div style="margin-bottom:10px;"><span class="tag tag-green">[+]</span> <strong>生态系统护城河极宽</strong>: 22亿活跃设备，iPhone→Android转换率&lt;10%</div>
+        <div style="margin-bottom:10px;"><span class="tag tag-green">[+]</span> <strong>Services飞轮</strong>: $109B营收，5yr CAGR~15%，GM~75%，每新增生态用户都贡献高利润</div>
+        <div style="margin-bottom:10px;"><span class="tag tag-green">[+]</span> <strong>资本回报无与伦比</strong>: 5年回购$438B+分红$75B，91% OCF回馈股东</div>
+      </div>
+      <div>
+        <h4 style="color:var(--red)">缺点 (Cons)</h4>
+        <div style="margin-bottom:10px;"><span class="tag tag-red">[-]</span> <strong>iPhone依赖+创新放缓</strong>: 占收入50%+，AI整合进度落后Google/Microsoft</div>
+        <div style="margin-bottom:10px;"><span class="tag tag-red">[-]</span> <strong>中国市场逆风</strong>: FY25大中华-3.8%，华为蚕食份额，地缘政治风险$30-50B</div>
+        <div style="margin-bottom:10px;"><span class="tag tag-red">[-]</span> <strong>监管压力(App Store)</strong>: 欧盟DMA+全球反垄断，抽成下调可能使Services GM下降5-10pp</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================ -->
+<!-- STEP 5: INCOME STATEMENT -->
+<!-- ============================================================ -->
+<div class="section">
+  <div class="section-header"><h2>Step 5: 利润表</h2><span class="badge badge-blue">10年 + TTM</span></div>
+  <div class="section-body">
+    <div class="scroll-x"><table>
+      <tr><th>($B)</th><th>FY16</th><th>FY17</th><th>FY18</th><th>FY19</th><th>FY20</th><th>FY21</th><th>FY22</th><th>FY23</th><th>FY24</th><th>FY25</th><th>TTM</th></tr>
+      <tr class="bold"><td><strong>Revenue</strong></td><td>215.6</td><td>229.2</td><td>265.6</td><td>260.2</td><td>274.5</td><td>365.8</td><td>394.3</td><td>383.3</td><td>391.0</td><td>416.2</td><td>451.4</td></tr>
+      <tr><td><span class="muted">&nbsp;&nbsp;YoY %</span></td><td class="neg">-7.7%</td><td class="pos">+6.3%</td><td class="pos">+15.9%</td><td class="neg">-2.0%</td><td class="pos">+5.5%</td><td class="pos">+33.3%</td><td class="pos">+7.8%</td><td class="neg">-2.8%</td><td class="pos">+2.0%</td><td class="pos">+6.4%</td><td class="pos">+8.5%</td></tr>
+      <tr class="bold"><td><strong>Gross Profit</strong></td><td>84.3</td><td>88.2</td><td>101.8</td><td>98.4</td><td>105.0</td><td>152.8</td><td>170.8</td><td>169.1</td><td>180.7</td><td>195.2</td><td>--</td></tr>
+      <tr class="highlight"><td><span class="muted">&nbsp;&nbsp;Gross Margin</span></td><td>39.1%</td><td>38.5%</td><td>38.3%</td><td>37.8%</td><td>38.2%</td><td>41.8%</td><td>43.3%</td><td>44.1%</td><td>46.2%</td><td>46.9%</td><td>--</td></tr>
+      <tr class="spacer"><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+      <tr><td>R&D</td><td>10.0</td><td>11.6</td><td>14.2</td><td>16.2</td><td>18.8</td><td>21.9</td><td>26.3</td><td>29.9</td><td>31.4</td><td>34.6</td><td>--</td></tr>
+      <tr><td><span class="muted">&nbsp;&nbsp;R&D/Rev</span></td><td>4.7%</td><td>5.1%</td><td>5.4%</td><td>6.2%</td><td>6.8%</td><td>6.0%</td><td>6.7%</td><td>7.8%</td><td>8.0%</td><td>8.3%</td><td>--</td></tr>
+      <tr class="spacer"><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+      <tr class="bold"><td><strong>Operating Income</strong></td><td>60.0</td><td>61.3</td><td>70.9</td><td>63.9</td><td>66.3</td><td>108.9</td><td>119.4</td><td>114.3</td><td>123.2</td><td>133.1</td><td>~148</td></tr>
+      <tr class="highlight"><td><span class="muted">&nbsp;&nbsp;Op Margin</span></td><td>27.8%</td><td>26.8%</td><td>26.7%</td><td>24.6%</td><td>24.2%</td><td>29.8%</td><td>30.3%</td><td>29.8%</td><td>31.5%</td><td>32.0%</td><td>~33%</td></tr>
+      <tr class="spacer"><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+      <tr class="bold highlight"><td><strong>Net Income</strong></td><td>45.7</td><td>48.4</td><td>59.5</td><td>55.3</td><td>57.4</td><td>94.7</td><td>99.8</td><td>97.0</td><td>93.7</td><td>112.0</td><td>122.6</td></tr>
+      <tr class="highlight"><td><span class="muted">&nbsp;&nbsp;Net Margin</span></td><td>21.2%</td><td>21.1%</td><td>22.4%</td><td>21.2%</td><td>20.9%</td><td>25.9%</td><td>25.3%</td><td>25.3%</td><td>24.0%</td><td>26.9%</td><td>27.2%</td></tr>
+      <tr class="spacer"><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+      <tr class="bold"><td><strong>EPS (diluted)</strong></td><td>$2.08</td><td>$2.30</td><td>$2.98</td><td>$2.97</td><td>$3.28</td><td>$5.61</td><td>$6.11</td><td>$6.13</td><td>$6.08</td><td>$7.46</td><td>$8.27</td></tr>
+      <tr><td>Shares (B)</td><td>22.0</td><td>21.0</td><td>20.0</td><td>18.6</td><td>17.5</td><td>16.9</td><td>16.3</td><td>15.8</td><td>15.4</td><td>15.0</td><td>14.8</td></tr>
+      <tr class="spacer"><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+      <tr><td>SBC</td><td>4.2</td><td>4.8</td><td>5.3</td><td>6.1</td><td>6.8</td><td>7.9</td><td>9.0</td><td>10.8</td><td>11.7</td><td>12.9</td><td>--</td></tr>
+      <tr class="bold"><td><strong>EBITDA</strong></td><td>73.3</td><td>76.6</td><td>87.0</td><td>81.9</td><td>81.0</td><td>123.1</td><td>133.1</td><td>129.2</td><td>134.9</td><td>144.4</td><td>160.3</td></tr>
+    </table></div>
+
+    <div class="grid-2" style="margin-top:20px;">
+      <div>
+        <h4>增长概览 (CAGR)</h4>
+        <table>
+          <tr><th>周期</th><th>营收</th><th>毛利</th><th>营业利润</th><th>净利润</th><th>EPS</th></tr>
+          <tr><td>10-Year</td><td>7.6%</td><td>9.8%</td><td>9.3%</td><td>10.5%</td><td class="pos">15.3%</td></tr>
+          <tr><td>5-Year</td><td>8.7%</td><td>13.2%</td><td>15.0%</td><td>14.3%</td><td class="pos">17.9%</td></tr>
+          <tr><td>3-Year</td><td>2.8%</td><td>4.9%</td><td>5.2%</td><td>4.9%</td><td>6.7%</td></tr>
+        </table>
+      </div>
+      <div>
+        <h4>PE 推导</h4>
+        <div class="code-block">GAAP TTM EPS:     $8.27
+GAAP PE (TTM):    36.3x
+
+FY2026E EPS:      $8.72  → Fwd PE 34.4x
+FY2027E EPS:      $9.57  → Fwd PE 31.4x
+
+PEG (10yr CAGR 15.3%):  2.4x
+PEG (5yr CAGR 17.9%):   2.0x</div>
+      </div>
+    </div>
+
+    <h4>核心利润率趋势 (FY16 → FY25)</h4>
+    <table style="max-width:700px;">
+      <tr><th>指标</th><th>FY16</th><th>FY25</th><th>变动</th><th>趋势</th></tr>
+      <tr><td>Gross Margin</td><td>39.1%</td><td>46.9%</td><td class="pos">+780bp</td><td><span class="tag tag-green">持续扩张</span></td></tr>
+      <tr><td>Op Margin</td><td>27.8%</td><td>32.0%</td><td class="pos">+420bp</td><td><span class="tag tag-green">稳健扩张</span></td></tr>
+      <tr><td>R&D / Revenue</td><td>4.7%</td><td>8.3%</td><td>+360bp</td><td><span class="tag tag-yellow">上升</span></td></tr>
+      <tr><td>SBC / Revenue</td><td>1.9%</td><td>3.1%</td><td>+120bp</td><td><span class="tag tag-blue">可控</span></td></tr>
+      <tr><td>Diluted Shares</td><td>22.0B</td><td>15.0B</td><td class="pos">-31.8%</td><td><span class="tag tag-green">积极回购</span></td></tr>
+    </table>
+  </div>
+</div>
+
+<!-- ============================================================ -->
+<!-- STEP 6: BALANCE SHEET -->
+<!-- ============================================================ -->
+<div class="section">
+  <div class="section-header"><h2>Step 6: 资产负债表</h2><span class="badge badge-blue">10年</span></div>
+  <div class="section-body">
+    <div class="scroll-x"><table>
+      <tr><th>($B)</th><th>FY16</th><th>FY18</th><th>FY20</th><th>FY22</th><th>FY23</th><th>FY24</th><th>FY25</th></tr>
+      <tr><td>Cash + ST Invest</td><td>67.2</td><td>66.3</td><td>90.9</td><td>48.3</td><td>61.6</td><td>65.2</td><td>54.7</td></tr>
+      <tr class="bold"><td><strong>Total Current Assets</strong></td><td>106.9</td><td>131.3</td><td>143.7</td><td>135.4</td><td>143.6</td><td>153.0</td><td>148.0</td></tr>
+      <tr><td>PP&E (net)</td><td>27.0</td><td>41.3</td><td>36.8</td><td>42.1</td><td>54.4</td><td>45.7</td><td>49.8</td></tr>
+      <tr class="bold"><td><strong>Total Assets</strong></td><td>321.7</td><td>365.7</td><td>323.9</td><td>352.8</td><td>352.6</td><td>365.0</td><td>359.2</td></tr>
+      <tr class="spacer"><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+      <tr><td>Long-term Debt</td><td>75.4</td><td>93.7</td><td>98.7</td><td>98.9</td><td>95.3</td><td>85.8</td><td>78.3</td></tr>
+      <tr class="bold"><td><strong>Total Liabilities</strong></td><td>193.4</td><td>258.6</td><td>258.5</td><td>302.1</td><td>290.4</td><td>308.0</td><td>285.5</td></tr>
+      <tr class="spacer"><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+      <tr><td>Retained Earnings</td><td>96.4</td><td>70.4</td><td>14.5</td><td class="neg">-3.1</td><td class="neg">-0.2</td><td class="neg">-19.2</td><td class="neg">-14.3</td></tr>
+      <tr class="bold"><td><strong>Total Equity</strong></td><td>128.2</td><td>107.1</td><td>65.3</td><td>50.7</td><td>62.1</td><td>57.0</td><td>73.7</td></tr>
+    </table></div>
+
+    <div class="grid-2" style="margin-top:20px;">
+      <div>
+        <h4>核心比率</h4>
+        <table>
+          <tr><th></th><th>FY16</th><th>FY19</th><th>FY22</th><th>FY25</th></tr>
+          <tr><td>Current Ratio</td><td>1.35</td><td>1.54</td><td>0.88</td><td>0.89</td></tr>
+          <tr><td>Debt/Equity</td><td>0.68x</td><td>1.20x</td><td>2.37x</td><td>1.34x</td></tr>
+          <tr><td>Net Debt/EBITDA</td><td>0.27x</td><td>0.59x</td><td>0.82x</td><td>0.53x</td></tr>
+          <tr><td>ROE</td><td>36%</td><td>61%</td><td>197%</td><td>152%</td></tr>
+          <tr><td>ROA</td><td>14%</td><td>16%</td><td>28%</td><td>31%</td></tr>
+        </table>
+      </div>
+      <div>
+        <h4>杠杆评估</h4>
+        <div class="code-block">Total Debt:          $112.4B
+Cash + ST Invest:    $54.7B
+Net Debt:            $76.4B
+
+EBITDA (TTM):        $160.3B
+Net Debt / EBITDA:   <span style="color:var(--green)">0.48x</span>
+
+结论: <span style="color:var(--green)">极度保守的杠杆水平</span>
+趋势: <span style="color:var(--green)">持续去杠杆化 (FY22 0.82x → TTM 0.48x)</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================ -->
+<!-- STEP 7: CASH FLOW -->
+<!-- ============================================================ -->
+<div class="section">
+  <div class="section-header"><h2>Step 7: 现金流 & FCF</h2><span class="badge badge-blue">10年</span></div>
+  <div class="section-body">
+    <div class="scroll-x"><table>
+      <tr><th>($B)</th><th>FY16</th><th>FY17</th><th>FY18</th><th>FY19</th><th>FY20</th><th>FY21</th><th>FY22</th><th>FY23</th><th>FY24</th><th>FY25</th></tr>
+      <tr class="bold"><td><strong>OCF</strong></td><td>66.2</td><td>64.2</td><td>77.4</td><td>69.4</td><td>80.7</td><td>104.0</td><td>122.2</td><td>110.5</td><td>118.3</td><td>111.5</td></tr>
+      <tr><td>CapEx</td><td class="neg">-13.5</td><td class="neg">-12.8</td><td class="neg">-13.3</td><td class="neg">-10.5</td><td class="neg">-7.3</td><td class="neg">-11.1</td><td class="neg">-10.7</td><td class="neg">-11.0</td><td class="neg">-9.4</td><td class="neg">-12.7</td></tr>
+      <tr class="bold highlight"><td><strong>= FCF</strong></td><td>52.7</td><td>51.4</td><td>64.1</td><td>58.9</td><td>73.4</td><td>93.0</td><td>111.4</td><td>99.6</td><td>108.8</td><td>98.8</td></tr>
+      <tr><td>- SBC</td><td class="neg">-4.2</td><td class="neg">-4.8</td><td class="neg">-5.3</td><td class="neg">-6.1</td><td class="neg">-6.8</td><td class="neg">-7.9</td><td class="neg">-9.0</td><td class="neg">-10.8</td><td class="neg">-11.7</td><td class="neg">-12.9</td></tr>
+      <tr class="bold highlight"><td><strong>= Strict FCF</strong></td><td>48.5</td><td>46.6</td><td>58.8</td><td>52.8</td><td>66.5</td><td>85.0</td><td>102.4</td><td>88.8</td><td>97.1</td><td>85.9</td></tr>
+      <tr class="spacer"><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+      <tr><td>Buybacks</td><td class="neg">-29.7</td><td class="neg">-32.9</td><td class="neg">-72.7</td><td class="neg">-66.9</td><td class="neg">-72.4</td><td class="neg">-86.0</td><td class="neg">-89.4</td><td class="neg">-77.6</td><td class="neg">-94.9</td><td class="neg">-90.7</td></tr>
+      <tr><td>Dividends</td><td class="neg">-12.2</td><td class="neg">-12.8</td><td class="neg">-13.7</td><td class="neg">-14.1</td><td class="neg">-14.1</td><td class="neg">-14.5</td><td class="neg">-14.8</td><td class="neg">-15.0</td><td class="neg">-15.2</td><td class="neg">-15.4</td></tr>
+    </table></div>
+
+    <div class="grid-2" style="margin-top:20px;">
+      <div>
+        <h4>FCF 增长 (CAGR)</h4>
+        <table>
+          <tr><th>周期</th><th>OCF</th><th>FCF</th><th>Strict FCF</th></tr>
+          <tr><td>10-Year</td><td>6.0%</td><td>7.2%</td><td>6.5%</td></tr>
+          <tr><td>5-Year</td><td>6.7%</td><td>6.1%</td><td>5.2%</td></tr>
+          <tr><td>3-Year</td><td>0.3%</td><td class="neg">-3.9%</td><td class="neg">-5.6%</td></tr>
+        </table>
+      </div>
+      <div>
+        <h4>资本配置 (5年 FY21-25)</h4>
+        <div class="code-block">累计 OCF:              $566B
+累计 Strict FCF:       $459B (81%)
+
+资本分配:               $B     %OCF
+  CapEx                  55      10%
+  回购                  438      77%
+  分红                   75      13%
+  <span style="color:var(--green)">股东回报合计          513      91%</span>
+
+股份: 16.9B → 15.0B (-11.1%)</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================ -->
+<!-- STEP 8: FINANCIAL HEALTH -->
+<!-- ============================================================ -->
+<div class="section">
+  <div class="section-header"><h2>Step 8: 财务健康</h2><span class="badge badge-green">评分: 8.4/10</span></div>
+  <div class="section-body">
+    <div class="grid-2">
+      <div>
+        <h4>三表交叉验证</h4>
+        <table>
+          <tr><th style="text-align:left">检查项</th><th>结果</th></tr>
+          <tr><td>BS balanced (A = L + E)</td><td class="pos">PASS</td></tr>
+          <tr><td>CF starts from NI</td><td class="pos">PASS</td></tr>
+          <tr><td>IS NI = CF NI</td><td class="pos">PASS</td></tr>
+          <tr><td>OCF &gt; NI consistently</td><td class="pos">PASS</td></tr>
+        </table>
+
+        <h4 style="margin-top:16px;">营运资本效率</h4>
+        <table>
+          <tr><th>指标</th><th>FY21</th><th>FY22</th><th>FY23</th><th>FY24</th><th>FY25</th></tr>
+          <tr><td>DSO</td><td>51</td><td>56</td><td>58</td><td>62</td><td>64</td></tr>
+          <tr><td>DIO</td><td>10</td><td>8</td><td>11</td><td>13</td><td>9</td></tr>
+          <tr><td>DPO</td><td>96</td><td>105</td><td>107</td><td>120</td><td>115</td></tr>
+          <tr class="bold highlight"><td><strong>CCC</strong></td><td class="pos">-35</td><td class="pos">-40</td><td class="pos">-38</td><td class="pos">-45</td><td class="pos">-42</td></tr>
+        </table>
+      </div>
+      <div>
+        <h4>健康评分卡</h4>
+        <div class="score-row"><span class="score-label">盈利能力 Profitability</span><div class="score-bar"><div class="score-fill" style="width:90%;background:var(--green);"></div></div><span class="score-val" style="color:var(--green)">9/10</span></div>
+        <div class="score-row"><span class="score-label">收入增长 Revenue Growth</span><div class="score-bar"><div class="score-fill" style="width:70%;background:var(--accent);"></div></div><span class="score-val" style="color:var(--accent)">7/10</span></div>
+        <div class="score-row"><span class="score-label">现金生成 Cash Generation</span><div class="score-bar"><div class="score-fill" style="width:90%;background:var(--green);"></div></div><span class="score-val" style="color:var(--green)">9/10</span></div>
+        <div class="score-row"><span class="score-label">资产负债 Balance Sheet</span><div class="score-bar"><div class="score-fill" style="width:80%;background:var(--green);"></div></div><span class="score-val" style="color:var(--green)">8/10</span></div>
+        <div class="score-row"><span class="score-label">资本配置 Capital Alloc</span><div class="score-bar"><div class="score-fill" style="width:90%;background:var(--green);"></div></div><span class="score-val" style="color:var(--green)">9/10</span></div>
+        <div class="score-row"><span class="score-label">盈利质量 Earnings Quality</span><div class="score-bar"><div class="score-fill" style="width:80%;background:var(--green);"></div></div><span class="score-val" style="color:var(--green)">8/10</span></div>
+        <div class="score-row"><span class="score-label">稀释管理 Dilution Mgmt</span><div class="score-bar"><div class="score-fill" style="width:90%;background:var(--green);"></div></div><span class="score-val" style="color:var(--green)">9/10</span></div>
+        <div style="border-top:1px solid var(--border);margin-top:12px;padding-top:12px;">
+          <div class="score-row"><span class="score-label" style="font-weight:700;">OVERALL</span><div class="score-bar"><div class="score-fill" style="width:84%;background:linear-gradient(90deg,var(--green),var(--accent));"></div></div><span class="score-val" style="color:var(--green);font-size:18px;">8.4</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================ -->
+<!-- STEPS 9-12b: FORECAST -->
+<!-- ============================================================ -->
+<div class="section">
+  <div class="section-header"><h2>Steps 9-12b: 5年预测</h2><span class="badge badge-yellow">Forecast</span></div>
+  <div class="section-body">
+
+    <h3>收入预测</h3>
+    <table style="max-width:800px;">
+      <tr><th></th><th>FY25A</th><th>FY26E</th><th>FY27E</th><th>FY28E</th><th>FY29E</th><th>FY30E</th></tr>
+      <tr class="bold"><td><strong>Revenue ($B)</strong></td><td>416</td><td>476</td><td>515</td><td>547</td><td>585</td><td>620</td></tr>
+      <tr><td><span class="muted">YoY %</span></td><td>+6.4%</td><td class="pos">+14.4%</td><td class="pos">+8.2%</td><td class="pos">+6.2%</td><td class="pos">+6.9%</td><td class="pos">+6.0%</td></tr>
+      <tr class="spacer"><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+      <tr><td><span class="muted">Gross Margin</span></td><td>46.9%</td><td>47.5%</td><td>48.0%</td><td>48.3%</td><td>48.5%</td><td>48.5%</td></tr>
+      <tr><td><span class="muted">Op Margin</span></td><td>32.0%</td><td>32.5%</td><td>33.0%</td><td>33.3%</td><td>33.5%</td><td>33.5%</td></tr>
+      <tr class="spacer"><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+      <tr class="bold"><td><strong>Net Income ($B)</strong></td><td>112</td><td>130</td><td>143</td><td>153</td><td>164</td><td>174</td></tr>
+      <tr><td>Shares (B)</td><td>15.0</td><td>14.5</td><td>14.0</td><td>13.6</td><td>13.2</td><td>12.8</td></tr>
+      <tr class="bold highlight"><td><strong>GAAP EPS</strong></td><td>$7.46</td><td>$8.97</td><td>$10.19</td><td>$11.27</td><td>$12.45</td><td>$13.61</td></tr>
+      <tr><td><span class="muted">EPS YoY</span></td><td></td><td class="pos">+20.2%</td><td class="pos">+13.6%</td><td class="pos">+10.6%</td><td class="pos">+10.5%</td><td class="pos">+9.3%</td></tr>
+      <tr class="spacer"><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+      <tr class="bold"><td><strong>Strict FCF ($B)</strong></td><td>86</td><td>107</td><td>118</td><td>127</td><td>137</td><td>145</td></tr>
+    </table>
+    <p class="muted" style="margin-top:8px;">EPS 5yr CAGR: 12.8% (营收 ~7% + 利润率扩张 ~1.5% + 回购 ~3.5%)</p>
+
+    <h3>Step 12.5: WACC</h3>
+    <div class="code-block">Risk-Free Rate (10Y UST):  4.30%
+Raw Beta:                  1.065
+Beta (Blume-adjusted):     0.67 × 1.065 + 0.33 = <span style="color:var(--accent)">1.04</span>
+Cost of Equity (Ke):       4.30% + 1.04 × 4.8% = <span style="color:var(--accent)">9.30%</span>
+
+Capital Structure:  Equity 97.5% / Debt 2.5%
+After-tax Kd:       2.3%
+
+<span style="color:var(--accent);font-weight:700;">WACC = 97.5% × 9.30% + 2.5% × 2.3% = 9.1%</span>
+
+Terminal Growth:    2.5%
+Implied Terminal PE: (1.025) / (0.091 - 0.025) = 15.5x</div>
+  </div>
+</div>
+
+<!-- ============================================================ -->
+<!-- STEPS 13-16: VALUATION -->
+<!-- ============================================================ -->
+<div class="section">
+  <div class="section-header"><h2>Steps 13-16: 多模型估值</h2><span class="badge badge-blue">Valuation</span></div>
+  <div class="section-body">
+
+    <h3>Step 13前置: 公司类型</h3>
+    <div class="code-block">Company Type:     [2] — Stable Platform (硬件+服务混合)
+Primary Method:   GAAP PE — 无M&A干扰
+Secondary Method: EV/EBITDA — 跨行业对标
+Reference Method: DCF — 稳定OCF验证
+PE Range:         28-38x (7-8%增长 + 47% GM + 品牌溢价)</div>
+
+    <h3>Step 13a: PE 估值</h3>
+    <table style="max-width:600px;">
+      <tr><th>Approach</th><th>方法</th><th>Target PE</th></tr>
+      <tr><td>A: 历史同增速</td><td>FY19-20增速5-6%时PE 20-28x → 新范式30x</td><td>30x</td></tr>
+      <tr><td>B: Peer对标</td><td>MSFT 34x, GOOG 23x, META 26x → avg 28x + 品牌溢价3x</td><td>31x</td></tr>
+      <tr><td>C: Terminal PE</td><td>WACC implied 15.5x + growth premium</td><td>28x (floor)</td></tr>
+    </table>
+    <div class="code-block" style="margin-top:12px;">Selected Target PE:  <span style="color:var(--accent);font-weight:700;">30x</span> (保守取中间值)
+
+FY30 GAAP EPS:       $13.61
+PE Target Price:     $13.61 × 30 = <span style="color:var(--green);font-weight:700;">$408</span>
+
+Sanity Check: Implied GAAP PE 30x ≤ Peer PE×1.5 (42x) → <span style="color:var(--green);">PASS ✅</span></div>
+
+    <h3>Step 13b: DCF 估值</h3>
+    <div class="code-block">PV(Years 1-5 Strict FCF):  $485.5B
+PV(Terminal Value):        $1,455B  (TV = $145B × 1.025 / 6.6% = $2,252B)
+Enterprise Value:          $1,941B
+Equity Value:              $1,883B  (+ $55B cash - $112B debt)
+DCF Per Share:             <span style="color:var(--yellow);font-weight:700;">$127</span>
+
+⚠️ DCF严重低于市场价 — Terminal value占88%, 对WACC/g极敏感
+   若 g=3.5%: $180 | 若 WACC=8%: $195</div>
+
+    <h3>Step 13c: EV/EBITDA 估值</h3>
+    <div class="code-block">FY30 EBITDA:        $195B
+Target Multiple:    22x (MSFT 27x, GOOG 18x → Apple 22x)
+Target EV:          $4,290B
+Equity Value:       $4,233B
+Per Share:          <span style="color:var(--accent);font-weight:700;">$331</span></div>
+
+    <h3>Step 14: 加权目标价</h3>
+    <table style="max-width:650px;">
+      <tr><th>模型</th><th>目标价</th><th>置信度</th><th>权重</th><th>贡献</th></tr>
+      <tr><td>PE Model</td><td style="color:var(--green)">$408</td><td>高</td><td>50%</td><td>$204</td></tr>
+      <tr><td>DCF Model</td><td style="color:var(--yellow)">$127</td><td>低</td><td>15%</td><td>$19</td></tr>
+      <tr><td>EV/EBITDA</td><td style="color:var(--accent)">$331</td><td>中</td><td>35%</td><td>$116</td></tr>
+      <tr class="bold highlight"><td><strong>加权目标</strong></td><td colspan="3"></td><td style="color:var(--accent);font-size:18px;font-weight:700;">$339</td></tr>
+    </table>
+
+    <h3>Step 15-16: Sanity Check & 目标价区间</h3>
+    <div class="code-block">Implied GAAP PE at $339:  24.9x ≤ Peer×1.5 (42x) → <span style="color:var(--green);">PASS ✅</span>
+
+目标价区间:
+  Conservative:  <span style="color:var(--red);">$280</span>  (PE 20.6x, assumes significant compression)
+  Base Case:     <span style="color:var(--accent);">$339</span>  (PE 24.9x, weighted model target)
+  Optimistic:    <span style="color:var(--green);">$408</span>  (PE 30.0x, quality premium holds)</div>
+  </div>
+</div>
+
+<!-- ============================================================ -->
+<!-- STEPS 17-18: SCENARIOS & RECOMMENDATION -->
+<!-- ============================================================ -->
+<div class="section">
+  <div class="section-header"><h2>Steps 17-18: 情景分析 & 最终推荐</h2><span class="badge badge-purple">Final</span></div>
+  <div class="section-body">
+
+    <h3>Step 17: 三大情景</h3>
+    <table class="scenario-table" style="max-width:900px;">
+      <tr><th style="width:100px">情景</th><th>概率</th><th>叙事</th><th>FY30 EPS</th><th>Target PE</th><th>目标价</th></tr>
+      <tr class="bull"><td><span class="tag tag-green">Bull</span></td><td>25%</td><td>AI成为入口，iPhone升级加速，Services 12%+增长</td><td>$15.00</td><td>33x</td><td style="color:var(--green);font-weight:700;">$495</td></tr>
+      <tr class="base"><td><span class="tag tag-blue">Base</span></td><td>50%</td><td>Services稳增长，iPhone温和增长，利润率小幅扩张</td><td>$13.61</td><td>~25x</td><td style="color:var(--accent);font-weight:700;">$339</td></tr>
+      <tr class="bear"><td><span class="tag tag-red">Bear</span></td><td>25%</td><td>AI入口转移，中国份额下滑，App Store监管+衰退</td><td>$10.50</td><td>20x</td><td style="color:var(--red);font-weight:700;">$210</td></tr>
+    </table>
+
+    <h3>Step 18: Total Return (含5年股息 $24.32)</h3>
+    <table class="scenario-table" style="max-width:900px;">
+      <tr><th>情景</th><th>概率</th><th>目标价</th><th>5年股息</th><th>总价值</th><th>Total Return</th><th>年化</th></tr>
+      <tr class="bull"><td><span class="tag tag-green">Bull</span></td><td>25%</td><td>$495</td><td>+$24</td><td>$519</td><td class="pos" style="font-weight:700;">+73.0%</td><td class="pos">+11.6%/yr</td></tr>
+      <tr class="base"><td><span class="tag tag-blue">Base</span></td><td>50%</td><td>$339</td><td>+$24</td><td>$363</td><td class="pos" style="font-weight:700;">+21.0%</td><td>+3.9%/yr</td></tr>
+      <tr class="bear"><td><span class="tag tag-red">Bear</span></td><td>25%</td><td>$210</td><td>+$24</td><td>$234</td><td class="neg" style="font-weight:700;">-22.0%</td><td class="neg">-4.9%/yr</td></tr>
+      <tr class="bold" style="border-top:2px solid var(--accent);"><td colspan="5" style="text-align:right;">概率加权预期回报:</td><td style="color:var(--accent);font-weight:700;font-size:16px;">+23.2%</td><td style="color:var(--accent);font-weight:700;">+4.3%/yr</td></tr>
+    </table>
+
+    <h3 style="margin-top:24px;">最终推荐</h3>
+    <div style="background:linear-gradient(135deg,#1e2333,#252b3d);border:2px solid var(--yellow);border-radius:12px;padding:24px 28px;margin-top:12px;">
+      <div style="display:flex;align-items:center;gap:20px;flex-wrap:wrap;">
+        <div style="font-size:36px;font-weight:800;color:var(--yellow);">HOLD</div>
+        <div>
+          <div>Intrinsic Value: <strong style="color:var(--accent);">$339</strong> | 当前: $300.23 | Margin of Safety: +12.9%</div>
+          <div class="muted">预期年化回报 +4.3% 低于标普500长期均值 (~10%)</div>
+        </div>
+      </div>
+
+      <div style="margin-top:20px;">
+        <h4 style="color:var(--text);">推荐理由</h4>
+        <div style="margin:8px 0;"><strong>1.</strong> 4.3%年化回报低于指数基准。$300是"公允价"而非"便宜价"——36x PE需双位数EPS增长持续5年才有满意回报。</div>
+        <div style="margin:8px 0;"><strong>2.</strong> 风险回报比2.2x尚可但不突出。Bull case需AI革命+PE不压缩同时成立。</div>
+        <div style="margin:8px 0;"><strong>3.</strong> Piotroski 9/9 + 护城河8/10 = "持有不卖"的品质，但不是"此刻必买"的价格。</div>
+      </div>
+
+      <div style="margin-top:20px;">
+        <h4 style="color:var(--text);">关键风险</h4>
+        <div style="margin:8px 0;"><span class="tag tag-red">1</span> <strong>Apple Intelligence</strong> — 若Siri无法与ChatGPT/Gemini竞争，可能失去"智能入口"地位。影响: Rev -5-10%, PE -5x</div>
+        <div style="margin:8px 0;"><span class="tag tag-red">2</span> <strong>App Store监管</strong> — 抽成降至10%可能使Services利润减少$15-20B/年。影响: EPS -$1.0-1.5</div>
+        <div style="margin:8px 0;"><span class="tag tag-red">3</span> <strong>中国地缘政治</strong> — $64B营收面临结构性风险。最坏: 中国营收腰斩 → EPS -$2.0</div>
+      </div>
+
+      <div style="margin-top:20px;">
+        <h4 style="color:var(--text);">仓位建议</h4>
+        <div class="code-block">配置比例: 5-8% of portfolio (核心持仓)
+策略:     持有现有仓位; 回调至$260-270时加仓 (Fwd PE ~28x)
+止损:     $230 (thesis break: 中国+AI双重失败)
+止盈:     $350 (部分), $400 (部分), 剩余长期持有</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- FOOTER -->
+<div class="footnote" style="text-align:center;margin-top:24px;padding:16px;border-top:1px solid var(--border);">
+  Stock Valuation Pro v8.0 | 数据源: FMP Premium | 由 Claude Code 生成 | 2026-06-05<br>
+  <span style="color:var(--text2);font-size:11px;">本报告仅供研究参考，不构成投资建议。Strict FCF = OCF - CapEx - SBC。</span>
+</div>
+
+</div></body></html>

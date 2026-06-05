@@ -1,0 +1,22 @@
+[
+  {
+    "ticker": "MRVL",
+    "report_period": "2026-05-02",
+    "fiscal_period": "2027-Q1",
+    "period": "ttm",
+    "currency": "USD",
+    "revenue": 8393700000,
+    "cost_of_revenue": 4100100000,
+    "gross_profit": 4293600000,
+    "operating_expense": 2776600000,
+    "selling_general_and_administrative_expenses": 827500000,
+    "research_and_development": 2191500000,
+    "operating_income": 1257900000,
+    "interest_expense": 204600000,
+    "net_income": 2308500000,
+    "earnings_per_share": 2.617,
+    "earnings_per_share_diluted": 2.584,
+    "weighted_average_shares": 882000000,
+    "weighted_average_shares_diluted": 893300000
+  }
+]

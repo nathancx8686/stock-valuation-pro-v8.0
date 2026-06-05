@@ -1,0 +1,214 @@
+{
+  "symbol": "AAPL",
+  "data_source": "FMP_Premium_US_Core_10Y",
+  "data_date": "2026-05-16",
+  "cached_date": "2026-06-04",
+  "watermark_from": "1996-09-27",
+  "watermark_to": "2025-09-27",
+  "files": {
+    "analyst_estimates.json": {
+      "size_kb": 6.5,
+      "records": 10
+    },
+    "balance_sheet_annual.json": {
+      "size_kb": 62.7,
+      "records": 30
+    },
+    "balance_sheet_growth.json": {
+      "size_kb": 75.0,
+      "records": 30
+    },
+    "balance_sheet_quarterly.json": {
+      "size_kb": 249.7,
+      "records": 120
+    },
+    "cash_flow_annual.json": {
+      "size_kb": 51.8,
+      "records": 30
+    },
+    "cash_flow_growth.json": {
+      "size_kb": 59.5,
+      "records": 30
+    },
+    "cash_flow_quarterly.json": {
+      "size_kb": 204.4,
+      "records": 120
+    },
+    "company_notes.json": {
+      "size_kb": 0.8,
+      "records": 7
+    },
+    "custom_dcf.json": {
+      "size_kb": 14.0,
+      "records": 10
+    },
+    "custom_levered_dcf.json": {
+      "size_kb": 10.3,
+      "records": 10
+    },
+    "dcf.json": {
+      "size_kb": 0.1,
+      "records": 1
+    },
+    "dividends.json": {
+      "size_kb": 24.0,
+      "records": 91
+    },
+    "earnings.json": {
+      "size_kb": 33.2,
+      "records": 164
+    },
+    "employee_count.json": {
+      "size_kb": 9.3,
+      "records": 26
+    },
+    "enterprise_values_annual.json": {
+      "size_kb": 8.0,
+      "records": 30
+    },
+    "enterprise_values_quarterly.json": {
+      "size_kb": 31.9,
+      "records": 120
+    },
+    "financial_growth.json": {
+      "size_kb": 62.7,
+      "records": 30
+    },
+    "financial_reports_dates.json": {
+      "size_kb": 21.5,
+      "records": 64
+    },
+    "financial_scores.json": {
+      "size_kb": 0.3,
+      "records": 1
+    },
+    "grades.json": {
+      "size_kb": 307.0,
+      "records": 1760
+    },
+    "grades_consensus.json": {
+      "size_kb": 0.1,
+      "records": 1
+    },
+    "grades_historical.json": {
+      "size_kb": 18.5,
+      "records": 89
+    },
+    "historical_employee_count.json": {
+      "size_kb": 9.3,
+      "records": 26
+    },
+    "historical_market_cap.json": {
+      "size_kb": 5.4,
+      "records": 63
+    },
+    "historical_price_eod.json": {
+      "size_kb": 583.2,
+      "records": 2607
+    },
+    "income_statement_annual.json": {
+      "size_kb": 40.7,
+      "records": 30
+    },
+    "income_statement_growth.json": {
+      "size_kb": 45.5,
+      "records": 30
+    },
+    "income_statement_quarterly.json": {
+      "size_kb": 160.7,
+      "records": 120
+    },
+    "key_executives.json": {
+      "size_kb": 2.2,
+      "records": 10
+    },
+    "key_metrics_annual.json": {
+      "size_kb": 58.2,
+      "records": 30
+    },
+    "key_metrics_quarterly.json": {
+      "size_kb": 233.1,
+      "records": 120
+    },
+    "key_metrics_ttm.json": {
+      "size_kb": 2.0,
+      "records": 1
+    },
+    "levered_dcf.json": {
+      "size_kb": 0.1,
+      "records": 1
+    },
+    "market_capitalization.json": {
+      "size_kb": 0.1,
+      "records": 1
+    },
+    "owner_earnings.json": {
+      "size_kb": 1.5,
+      "records": 5
+    },
+    "price_target_consensus.json": {
+      "size_kb": 0.1,
+      "records": 1
+    },
+    "price_target_summary.json": {
+      "size_kb": 0.5,
+      "records": 1
+    },
+    "profile.json": {
+      "size_kb": 2.6,
+      "records": 1
+    },
+    "quote.json": {
+      "size_kb": 0.4,
+      "records": 1
+    },
+    "quote_short.json": {
+      "size_kb": 0.1,
+      "records": 1
+    },
+    "ratings_historical.json": {
+      "size_kb": 0.3,
+      "records": 1
+    },
+    "ratings_snapshot.json": {
+      "size_kb": 0.2,
+      "records": 1
+    },
+    "ratios_annual.json": {
+      "size_kb": 84.2,
+      "records": 30
+    },
+    "ratios_quarterly.json": {
+      "size_kb": 336.0,
+      "records": 120
+    },
+    "ratios_ttm.json": {
+      "size_kb": 2.9,
+      "records": 1
+    },
+    "revenue_geo_segments.json": {
+      "size_kb": 5.7,
+      "records": 16
+    },
+    "revenue_product_segments.json": {
+      "size_kb": 4.9,
+      "records": 16
+    },
+    "shares_float.json": {
+      "size_kb": 0.3,
+      "records": 1
+    },
+    "splits.json": {
+      "size_kb": 0.6,
+      "records": 5
+    },
+    "stock_peers.json": {
+      "size_kb": 1.1,
+      "records": 9
+    },
+    "stock_price_change.json": {
+      "size_kb": 0.3,
+      "records": 1
+    }
+  }
+}

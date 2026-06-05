@@ -1,0 +1,13 @@
+{
+  "MRVL": {
+    "date": "2026-06-03",
+    "company": "Marvell Technology",
+    "type": "Fabless Semiconductor",
+    "switching_cost": { "score": 2, "reason": "Custom Silicon 2-3年联合设计周期, 切换需重走完整tape-out流程" },
+    "network_effect": { "score": 0, "reason": "半导体行业无网络效应, A客户买芯片不影响B客户价值" },
+    "cost_advantage": { "score": 1, "reason": "特定产品(PAX交换/光模块DSP)有性能优势, 但fabless无制造壁垒, GM 51% vs AVGO 65%" },
+    "intangible_assets": { "score": 1, "reason": "Inphi IP组合(PAM4光模块DSP)有独特价值, 但品牌不如AVGO/NVDA" },
+    "scale_economy": { "score": 1, "reason": "GM从41.6%升至51.0%(2年+10pp), 但收入$8.2B远小于AVGO $50B+, R&D占比25%仍偏高" },
+    "total": 5
+  }
+}

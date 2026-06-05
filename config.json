@@ -1,0 +1,27 @@
+{
+  "cache_list": ["AAPL", "MSFT", "NVDA", "TSLA", "AMZN"],
+  "cache_max_age_days": 7,
+  "news_lookback_days": 30,
+  "default_forecast_years": 5,
+  "default_scenarios": ["bull", "base", "bear"],
+  "model_weights": {
+    "PE": 0.4,
+    "FCF": 0.4,
+    "EV_EBITDA": 0.2
+  },
+  "api_endpoints": {
+    "getIncomeStatement": 0.04,
+    "getBalanceSheet": 0.04,
+    "getCashFlowStatement": 0.04,
+    "getAnalystEstimates": 0.04,
+    "getFinancialMetrics": 0.02,
+    "getStockPriceSnapshot": 0.01,
+    "getStockPrices": 0.01,
+    "getNews": 0.00
+  },
+  "forecast_assumptions": {
+    "terminal_growth_rate": 0.025,
+    "tax_rate": 0.15,
+    "equity_risk_premium": 0.05
+  }
+}

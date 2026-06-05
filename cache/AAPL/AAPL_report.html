@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>AAPL | Apple Inc. - 基本面分析报告</title>
+<style>  :root {
+    --bg: #1a1e2e; --card: #232838; --border: #3a3f52;
+    --text: #e8ecf4; --text2: #9da5b4; --accent: #6baaff;
+    --green: #4cc764; --red: #f86057; --yellow: #e0a830; --purple: #c49aff;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { background:var(--bg); color:var(--text); font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif; font-size:14px; line-height:1.5; }
+  .banner { background:linear-gradient(135deg,#252b3d 0%,#1e2333 100%); border-bottom:1px solid var(--border); padding:32px 40px 24px; }
+  .banner h1 { font-size:32px; font-weight:700; margin-bottom:2px; }
+  .banner h1 .ticker { color:var(--accent); }
+  .banner .subtitle { color:var(--text2); font-size:14px; margin-bottom:16px; }
+  .banner .meta { display:flex; gap:24px; color:var(--text2); font-size:13px; flex-wrap:wrap; }
+  .banner .meta span { background:var(--card); padding:4px 12px; border-radius:6px; border:1px solid var(--border); }
+  .container { max-width:1400px; margin:0 auto; padding:24px 40px 60px; }
+  .kpi-strip { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; margin-bottom:28px; }
+  .kpi { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:16px; text-align:center; }
+  .kpi .label { font-size:11px; color:var(--text2); text-transform:uppercase; letter-spacing:0.5px; margin-bottom:4px; }
+  .kpi .value { font-size:22px; font-weight:700; }
+  .kpi .value.green { color:var(--green); }
+  .kpi .value.accent { color:var(--accent); }
+  .section { background:var(--card); border:1px solid var(--border); border-radius:12px; margin-bottom:20px; overflow:hidden; }
+  .section-header { padding:16px 24px; border-bottom:1px solid var(--border); display:flex; align-items:center; gap:10px; }
+  .section-header h2 { font-size:18px; font-weight:600; }
+  .badge { font-size:11px; padding:2px 8px; border-radius:12px; font-weight:600; }
+  .badge-blue { background:#1f3a5f; color:var(--accent); }
+  .badge-green { background:#1a3a2a; color:var(--green); }
+  .section-body { padding:20px 24px; }
+  table { width:100%; border-collapse:collapse; font-size:13px; font-variant-numeric:tabular-nums; }
+  th,td { padding:7px 10px; text-align:right; border-bottom:1px solid var(--border); white-space:nowrap; }
+  th { color:var(--text2); font-weight:600; font-size:12px; text-transform:uppercase; letter-spacing:0.3px; background:rgba(0,0,0,0.15); position:sticky; top:0; }
+  td:first-child,th:first-child { text-align:left; position:sticky; left:0; background:var(--card); z-index:1; min-width:140px; }
+  th:first-child { background:rgba(30,35,51,0.97); z-index:2; }
+  tr:hover td { background:rgba(88,166,255,0.04); }
+  tr.bold td { font-weight:700; }
+  tr.spacer td { border-bottom:none; height:8px; padding:0; }
+  tr.highlight td { background:rgba(63,185,80,0.06); }
+  .neg { color:var(--red); }
+  .pos { color:var(--green); }
+  .muted { color:var(--text2); }
+  .scroll-x { overflow-x:auto; }
+  .grid-2 { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  @media(max-width:900px) { .grid-2 { grid-template-columns:1fr; } }
+  .code-block { background:#1a1e2e; border:1px solid var(--border); border-radius:8px; padding:16px 20px; font-family:'Cascadia Code','Fira Code','Consolas',monospace; font-size:13px; line-height:1.6; white-space:pre; overflow-x:auto; }
+  .score-row { display:flex; align-items:center; gap:12px; margin-bottom:8px; }
+  .score-label { width:160px; font-size:13px; }
+  .score-bar { flex:1; height:8px; background:var(--border); border-radius:4px; }
+  .score-fill { height:100%; border-radius:4px; }
+  .score-val { width:50px; text-align:right; font-weight:700; font-size:14px; }
+  .tag { display:inline-block; padding:3px 10px; border-radius:6px; font-size:12px; font-weight:600; margin:2px 4px 2px 0; }
+  .tag-green { background:#1e3d2e; color:var(--green); }
+  .tag-red { background:#3e2020; color:var(--red); }
+  .tag-blue { background:#243e62; color:var(--accent); }
+  .tag-yellow { background:#3e3420; color:var(--yellow); }
+  .pill-grid { display:flex; flex-wrap:wrap; gap:8px; }
+  .pill { background:var(--bg); border:1px solid var(--border); border-radius:8px; padding:10px 16px; text-align:center; min-width:120px; }
+  .pill .pname { font-size:12px; color:var(--text2); margin-bottom:2px; }
+  .pill .pval { font-size:18px; font-weight:700; }
+  .pill .ppct { font-size:12px; color:var(--text2); }
+  .analyst-bar { display:flex; height:24px; border-radius:6px; overflow:hidden; margin:8px 0; }
+  .analyst-bar .buy { background:var(--green); }
+  .analyst-bar .hold { background:var(--yellow); }
+  .analyst-bar .sell { background:var(--red); }
+  .footnote { color:var(--text2); font-size:12px; margin-top:12px; }
+  @media print { body{background:#fff;color:#111;} .banner{background:#f5f5f5;} .section,.kpi{border-color:#ddd;background:#fff;} td:first-child,th:first-child{background:#fff;} th{background:#f5f5f5;} }</style></head><body>
+<div class="banner">
+  <h1><span class="ticker">AAPL</span> | Apple Inc.</h1>
+  <div class="subtitle">基本面分析报告</div>
+  <div class="meta">
+    <span>生成日期: 2026-06-05</span>
+    <span>数据源: FMP Premium</span>
+    <span>股价: $300.23</span>
+    <span>Technology / Consumer Electronics</span>
+  </div>
+</div>
+<div class="container">
+<div class="kpi-strip">
+  <div class="kpi"><div class="label">股价</div><div class="value">$300.23</div></div>
+  <div class="kpi"><div class="label">市值</div><div class="value">$4.50T</div></div>
+  <div class="kpi"><div class="label">GAAP PE (TTM)</div><div class="value">36.8x</div></div>
+  <div class="kpi"><div class="label">Fwd PE</div><div class="value accent">34.4x</div></div>
+  <div class="kpi"><div class="label">TTM 营收</div><div class="value">$451B</div></div>
+  <div class="kpi"><div class="label">TTM EPS</div><div class="value">$8.17</div></div>
+  <div class="kpi"><div class="label">Piotroski 评分</div><div class="value green">9/9</div></div>
+  <div class="kpi"><div class="label">财务健康</div><div class="value green">8.7/10</div></div>
+</div>
+<div class="section">
+  <div class="section-header"><h2>公司概览</h2><span class="badge badge-blue">Overview</span></div>
+  <div class="section-body">
+    <div class="grid-2">
+      <div>
+        <h4 style="margin-bottom:12px;color:var(--text2);">产品营收构成</h4>
+        <div class="pill-grid">
+          <div class="pill"><div class="pname">iPhone</div><div class="pval">$210B</div><div class="ppct">50%</div></div>
+          <div class="pill"><div class="pname">Service</div><div class="pval">$109B</div><div class="ppct">26%</div></div>
+          <div class="pill"><div class="pname">Wearables, Home and Accessories</div><div class="pval">$36B</div><div class="ppct">9%</div></div>
+          <div class="pill"><div class="pname">Mac</div><div class="pval">$34B</div><div class="ppct">8%</div></div>
+          <div class="pill"><div class="pname">iPad</div><div class="pval">$28B</div><div class="ppct">7%</div></div>
+        </div>
+      </div>
+      <div>
+        <h4 style="margin-bottom:12px;color:var(--text2);">地区营收构成</h4>
+        <div class="pill-grid">
+          <div class="pill"><div class="pname">Americas</div><div class="pval">$178B</div><div class="ppct">43%</div></div>
+          <div class="pill"><div class="pname">Europe</div><div class="pval">$111B</div><div class="ppct">27%</div></div>
+          <div class="pill"><div class="pname">Greater China</div><div class="pval">$64B</div><div class="ppct">15%</div></div>
+          <div class="pill"><div class="pname">Rest of Asia Pacific</div><div class="pval">$34B</div><div class="ppct">8%</div></div>
+          <div class="pill"><div class="pname">Japan</div><div class="pval">$29B</div><div class="ppct">7%</div></div>
+        </div>
+      </div>
+    </div>
+    <h4 style="margin:20px 0 8px;color:var(--text2);">分析师共识</h4>
+    <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;">
+      <div><span class="tag tag-green">BUY</span>
+        <span style="color:var(--text2);font-size:13px;">69 Buy / 33 Hold / 7 Sell</span></div>
+      <div style="font-size:13px;">目标价: <strong>$324</strong> <span class="muted">($253 - $400)</span></div>
+    </div>
+    <div class="analyst-bar" style="max-width:400px;"><div class="buy" style="width:63%"></div><div class="hold" style="width:30%"></div><div class="sell" style="width:6%"></div></div>
+    <h4 style="margin:20px 0 8px;color:var(--text2);">前瞻预测</h4>
+    <table style="max-width:600px;">
+      <tr><th>财年</th><th>营收</th><th>YoY</th><th>EPS</th><th>YoY</th><th>分析师数</th></tr>
+      <tr><td>2026</td><td>$476B</td><td class="pos">5.4%</td><td>$8.72</td><td class="pos">6.7%</td><td>26</td></tr>
+      <tr><td>2027</td><td>$515B</td><td class="pos">8.2%</td><td>$9.57</td><td class="pos">9.8%</td><td>31</td></tr>
+      <tr><td>2028</td><td>$547B</td><td class="pos">6.1%</td><td>$10.51</td><td class="pos">9.8%</td><td>21</td></tr>
+      <tr><td>2029</td><td>$595B</td><td class="pos">8.8%</td><td>$11.62</td><td class="pos">10.6%</td><td>13</td></tr>
+      <tr><td>2030</td><td>$628B</td><td class="pos">5.5%</td><td>$12.60</td><td class="pos">8.4%</td><td>17</td></tr>
+    </table>
+  </div>
+</div>
+<div class="section">
+  <div class="section-header"><h2>Step 5: 利润表</h2><span class="badge badge-blue">10年 + TTM</span></div>
+  <div class="section-body"><div class="scroll-x"><table>
+    <tr><th>($B)</th><th>FY16</th><th>FY17</th><th>FY18</th><th>FY19</th><th>FY20</th><th>FY21</th><th>FY22</th><th>FY23</th><th>FY24</th><th>FY25</th><th>TTM</th></tr>
+    <tr class="bold"><td><strong>Revenue</strong></td><td class="">215.6</td><td class="">229.2</td><td class="">265.6</td><td class="">260.2</td><td class="">274.5</td><td class="">365.8</td><td class="">394.3</td><td class="">383.3</td><td class="">391.0</td><td class="">416.2</td><td class="">451.4</td></tr>
+    <tr class="highlight"><td><span class="muted">&nbsp;&nbsp;YoY %</span></td><td class="muted">--</td><td class="pos">6.3%</td><td class="pos">15.9%</td><td class="neg">-2.0%</td><td class="pos">5.5%</td><td class="pos">33.3%</td><td class="pos">7.8%</td><td class="neg">-2.8%</td><td class="pos">2.0%</td><td class="pos">6.4%</td><td class="pos">8.5%</td></tr>
+    <tr><td>Cost of Revenue</td><td class="">131.4</td><td class="">141.0</td><td class="">163.8</td><td class="">161.8</td><td class="">169.6</td><td class="">213.0</td><td class="">223.5</td><td class="">214.1</td><td class="">210.4</td><td class="">221.0</td><td class="">235.4</td></tr>
+    <tr class="bold"><td><strong>Gross Profit</strong></td><td class="">84.3</td><td class="">88.2</td><td class="">101.8</td><td class="">98.4</td><td class="">105.0</td><td class="">152.8</td><td class="">170.8</td><td class="">169.1</td><td class="">180.7</td><td class="">195.2</td><td class="">216.1</td></tr>
+    <tr class="highlight"><td><span class="muted">&nbsp;&nbsp;Gross Margin</span></td><td>39.1%</td><td>38.5%</td><td>38.3%</td><td>37.8%</td><td>38.2%</td><td>41.8%</td><td>43.3%</td><td>44.1%</td><td>46.2%</td><td>46.9%</td><td>47.9%</td></tr>
+    <tr class="spacer"><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+    <tr><td>R&D</td><td class="">10.0</td><td class="">11.6</td><td class="">14.2</td><td class="">16.2</td><td class="">18.8</td><td class="">21.9</td><td class="">26.3</td><td class="">29.9</td><td class="">31.4</td><td class="">34.5</td><td class="">40.0</td></tr>
+    <tr class="highlight"><td><span class="muted">&nbsp;&nbsp;R&D/Rev</span></td><td>4.7%</td><td>5.1%</td><td>5.4%</td><td>6.2%</td><td>6.8%</td><td>6.0%</td><td>6.7%</td><td>7.8%</td><td>8.0%</td><td>8.3%</td><td>8.9%</td></tr>
+    <tr><td>SGA</td><td class="">14.2</td><td class="">15.3</td><td class="">16.7</td><td class="">18.2</td><td class="">19.9</td><td class="">22.0</td><td class="">25.1</td><td class="">24.9</td><td class="">26.1</td><td class="">27.6</td><td class="">28.7</td></tr>
+    <tr><td>Total OpEx</td><td class="">24.2</td><td class="">26.8</td><td class="">30.9</td><td class="">34.5</td><td class="">38.7</td><td class="">43.9</td><td class="">51.3</td><td class="">54.8</td><td class="">57.5</td><td class="">62.2</td><td class="">68.7</td></tr>
+    <tr class="spacer"><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+    <tr class="bold"><td><strong>Operating Income</strong></td><td class="">60.0</td><td class="">61.3</td><td class="">70.9</td><td class="">63.9</td><td class="">66.3</td><td class="">108.9</td><td class="">119.4</td><td class="">114.3</td><td class="">123.2</td><td class="">133.1</td><td class="">147.4</td></tr>
+    <tr class="highlight"><td><span class="muted">&nbsp;&nbsp;Op Margin</span></td><td>27.8%</td><td>26.8%</td><td>26.7%</td><td>24.6%</td><td>24.1%</td><td>29.8%</td><td>30.3%</td><td>29.8%</td><td>31.5%</td><td>32.0%</td><td>32.6%</td></tr>
+    <tr class="spacer"><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+    <tr><td>Pre-Tax Income</td><td class="">61.4</td><td class="">64.1</td><td class="">72.9</td><td class="">65.7</td><td class="">67.1</td><td class="">109.2</td><td class="">119.1</td><td class="">113.7</td><td class="">123.5</td><td class="">132.7</td><td class="">147.7</td></tr>
+    <tr><td>Tax</td><td class="">15.7</td><td class="">15.7</td><td class="">13.4</td><td class="">10.5</td><td class="">9.7</td><td class="">14.5</td><td class="">19.3</td><td class="">16.7</td><td class="">29.7</td><td class="">20.7</td><td class="">25.1</td></tr>
+    <tr class="highlight"><td><span class="muted">&nbsp;&nbsp;Tax Rate</span></td><td>25.6%</td><td>24.6%</td><td>18.3%</td><td>15.9%</td><td>14.4%</td><td>13.3%</td><td>16.2%</td><td>14.7%</td><td>24.1%</td><td>15.6%</td><td>17.0%</td></tr>
+    <tr class="bold highlight"><td><strong>Net Income</strong></td><td class="">45.7</td><td class="">48.4</td><td class="">59.5</td><td class="">55.3</td><td class="">57.4</td><td class="">94.7</td><td class="">99.8</td><td class="">97.0</td><td class="">93.7</td><td class="">112.0</td><td class="">122.6</td></tr>
+    <tr class="highlight"><td><span class="muted">&nbsp;&nbsp;Net Margin</span></td><td>21.2%</td><td>21.1%</td><td>22.4%</td><td>21.2%</td><td>20.9%</td><td>25.9%</td><td>25.3%</td><td>25.3%</td><td>24.0%</td><td>26.9%</td><td>27.2%</td></tr>
+    <tr class="spacer"><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+    <tr class="bold"><td><strong>EPS (diluted)</strong></td><td>$2.08</td><td>$2.30</td><td>$2.98</td><td>$2.97</td><td>$3.28</td><td>$5.61</td><td>$6.11</td><td>$6.13</td><td>$6.08</td><td>$7.46</td><td>$8.17</td></tr>
+    <tr><td>Shares (B)</td><td>22.0</td><td>21.0</td><td>20.0</td><td>18.6</td><td>17.5</td><td>16.9</td><td>16.3</td><td>15.8</td><td>15.4</td><td>15.0</td><td>15.0</td></tr>
+    <tr class="spacer"><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+    <tr><td>D&A</td><td class="">10.5</td><td class="">10.2</td><td class="">10.9</td><td class="">12.5</td><td class="">11.1</td><td class="">11.3</td><td class="">11.1</td><td class="">11.5</td><td class="">11.4</td><td class="">11.7</td><td class="">12.6</td></tr>
+    <tr><td>SBC</td><td>4.2</td><td>4.8</td><td>5.3</td><td>6.1</td><td>6.8</td><td>7.9</td><td>9.0</td><td>10.8</td><td>11.7</td><td>12.9</td><td>13.5</td></tr>
+    <tr class="bold"><td><strong>EBITDA</strong></td><td class="">73.3</td><td class="">76.6</td><td class="">87.0</td><td class="">81.9</td><td class="">81.0</td><td class="">123.1</td><td class="">133.1</td><td class="">129.2</td><td class="">134.9</td><td class="">144.4</td><td class="">160.3</td></tr>
+    <tr class="highlight"><td><span class="muted">&nbsp;&nbsp;EBITDA Margin</span></td><td>34.0%</td><td>33.4%</td><td>32.8%</td><td>31.5%</td><td>29.5%</td><td>33.7%</td><td>33.8%</td><td>33.7%</td><td>34.5%</td><td>34.7%</td><td>35.5%</td></tr>
+    </table></div>
+    <div class="grid-2" style="margin-top:20px;">
+      <div><h4 style="color:var(--text2);margin-bottom:8px;">增长概览 (CAGR)</h4><table>
+        <tr><th>周期</th><th>营收</th><th>毛利</th><th>营业利润</th><th>净利润</th><th>EPS</th></tr>
+        <tr><td>10-Year</td><td>7.6%</td><td>9.8%</td><td>9.2%</td><td>10.5%</td><td>15.2%</td></tr>
+        <tr><td>5-Year</td><td>8.7%</td><td>13.2%</td><td>15.0%</td><td>14.3%</td><td>17.9%</td></tr>
+        <tr><td>3-Year</td><td>1.8%</td><td>4.6%</td><td>3.7%</td><td>3.9%</td><td>6.9%</td></tr>
+      </table></div>
+      <div><h4 style="color:var(--text2);margin-bottom:8px;">PE 推导</h4>
+      <div class="code-block">GAAP TTM EPS:     $8.17
+GAAP PE (TTM):    36.8x
+
+FY2026E EPS:    $8.72  &rarr; Fwd PE 34.4x
+
+FY2027E EPS:    $9.57  &rarr; Fwd PE 31.4x
+
+PEG (10yr CAGR 15.2%):  2.4x</div>
+      </div>
+    </div>
+    <h4 style="color:var(--text2);margin:16px 0 8px;">核心利润率趋势 (FY16 &rarr; FY25)</h4>
+    <table style="max-width:700px;">
+      <tr><th>指标</th><th>FY16</th><th>FY25</th><th>变动</th><th>趋势</th></tr>
+      <tr><td>Gross Margin</td><td>39.1%</td><td>46.9%</td><td class="pos">+783bp</td><td><span class="tag tag-green">Expanding</span></td></tr>
+      <tr><td>Op Margin</td><td>27.8%</td><td>32.0%</td><td class="pos">+414bp</td><td><span class="tag tag-green">Expanding</span></td></tr>
+      <tr><td>R&D / Revenue</td><td>4.7%</td><td>8.3%</td><td>+364bp</td><td><span class="tag tag-green">Rising</span></td></tr>
+      <tr><td>SBC / Revenue</td><td>2.0%</td><td>3.1%</td><td>+114bp</td><td><span class="tag tag-green">Modest</span></td></tr>
+      <tr><td>Diluted Shares</td><td>22.0B</td><td>15.0B</td><td class="pos">-32%</td><td><span class="tag tag-green">Buyback</span></td></tr>
+    </table>
+  </div>
+</div>
+<div class="section">
+  <div class="section-header"><h2>Step 6: 资产负债表</h2><span class="badge badge-blue">10年 + 最新季度</span></div>
+  <div class="section-body"><div class="scroll-x"><table>
+    <tr><th>($B)</th><th>FY16</th><th>FY17</th><th>FY18</th><th>FY19</th><th>FY20</th><th>FY21</th><th>FY22</th><th>FY23</th><th>FY24</th><th>FY25</th><th>QQ2'26</th></tr>
+    <tr><td>Cash + ST Invest</td><td>67.2</td><td>74.2</td><td>66.3</td><td>100.6</td><td>90.9</td><td>62.6</td><td>48.3</td><td>61.6</td><td>65.2</td><td>54.7</td><td>68.5</td></tr>
+    <tr><td>Accounts Receivable</td><td>29.3</td><td>35.7</td><td>49.0</td><td>45.8</td><td>37.4</td><td>51.5</td><td>60.9</td><td>61.0</td><td>66.2</td><td>73.0</td><td>53.5</td></tr>
+    <tr><td>Inventory</td><td>2.1</td><td>4.9</td><td>4.0</td><td>4.1</td><td>4.1</td><td>6.6</td><td>4.9</td><td>6.3</td><td>7.3</td><td>5.7</td><td>6.7</td></tr>
+    <tr class="bold"><td><strong>Total Current Assets</strong></td><td>106.9</td><td>128.6</td><td>131.3</td><td>162.8</td><td>143.7</td><td>134.8</td><td>135.4</td><td>143.6</td><td>153.0</td><td>148.0</td><td>144.1</td></tr>
+    <tr class="spacer"><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+    <tr><td>PP&E (net)</td><td>27.0</td><td>33.8</td><td>41.3</td><td>37.4</td><td>45.3</td><td>49.5</td><td>52.5</td><td>54.4</td><td>45.7</td><td>49.8</td><td>50.1</td></tr>
+    <tr><td>LT Investments</td><td>170.4</td><td>194.7</td><td>170.8</td><td>105.3</td><td>100.9</td><td>127.9</td><td>120.8</td><td>100.5</td><td>91.5</td><td>77.7</td><td>78.1</td></tr>
+    <tr class="bold"><td><strong>Total Assets</strong></td><td>321.7</td><td>375.3</td><td>365.7</td><td>338.5</td><td>323.9</td><td>351.0</td><td>352.8</td><td>352.6</td><td>365.0</td><td>359.2</td><td>371.1</td></tr>
+    <tr class="spacer"><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+    <tr><td>Short-term Debt</td><td>11.6</td><td>18.5</td><td>20.7</td><td>16.2</td><td>13.8</td><td>15.6</td><td>21.1</td><td>15.8</td><td>20.9</td><td>20.3</td><td>10.3</td></tr>
+    <tr class="bold"><td><strong>Total Current Liab</strong></td><td>79.0</td><td>100.8</td><td>115.9</td><td>105.7</td><td>105.4</td><td>125.5</td><td>154.0</td><td>145.3</td><td>176.4</td><td>165.6</td><td>134.6</td></tr>
+    <tr><td>Long-term Debt</td><td>75.4</td><td>97.2</td><td>93.7</td><td>91.8</td><td>98.7</td><td>109.1</td><td>99.0</td><td>95.3</td><td>85.8</td><td>78.3</td><td>74.4</td></tr>
+    <tr class="bold"><td><strong>Total Liabilities</strong></td><td>193.4</td><td>241.3</td><td>258.6</td><td>248.0</td><td>258.5</td><td>287.9</td><td>302.1</td><td>290.4</td><td>308.0</td><td>285.5</td><td>264.6</td></tr>
+    <tr class="spacer"><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+    <tr><td>Retained Earnings</td><td>96.4</td><td>98.3</td><td>70.4</td><td>45.9</td><td>15.0</td><td>5.6</td><td class="neg">-3.1</td><td class="neg">-0.2</td><td class="neg">-19.2</td><td class="neg">-14.3</td><td>12.4</td></tr>
+    <tr class="bold"><td><strong>Total Equity</strong></td><td>128.2</td><td>134.0</td><td>107.1</td><td>90.5</td><td>65.3</td><td>63.1</td><td>50.7</td><td>62.1</td><td>57.0</td><td>73.7</td><td>106.5</td></tr>
+    </table></div>
+    <div class="grid-2" style="margin-top:20px;">
+      <div><h4 style="color:var(--text2);margin-bottom:8px;">核心比率</h4><table>
+        <tr><th></th><th>FY16</th><th>FY19</th><th>FY22</th><th>FY25</th></tr>
+        <tr><td>Current Ratio</td><td>1.35</td><td>1.54</td><td>0.88</td><td>0.89</td></tr>
+        <tr><td>Debt/Equity</td><td>0.7x</td><td>1.2x</td><td>2.4x</td><td>1.3x</td></tr>
+        <tr><td>Net Debt/EBITDA</td><td>0.3x</td><td>0.1x</td><td>0.5x</td><td>0.3x</td></tr>
+        <tr><td>ROE</td><td>36%</td><td>61%</td><td>197%</td><td>152%</td></tr>
+        <tr><td>ROA</td><td>14%</td><td>16%</td><td>28%</td><td>31%</td></tr>
+      </table></div>
+      <div><h4 style="color:var(--text2);margin-bottom:8px;">杠杆评估</h4>
+      <div class="code-block">Total Debt:          $84.7B
+Cash + ST Invest:    $68.5B
+Net Debt:            $16.2B
+
+EBITDA (TTM):        $160.3B
+Net Debt / EBITDA:   0.1x
+
+结论: <span style="color:var(--green)">LOW LEVERAGE</span>
+趋势:   <span style="color:var(--green)">DELEVERAGING</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="section">
+  <div class="section-header"><h2>Step 7: 现金流 & FCF</h2><span class="badge badge-blue">10年 + TTM</span></div>
+  <div class="section-body"><div class="scroll-x"><table>
+    <tr><th>($B)</th><th>FY16</th><th>FY17</th><th>FY18</th><th>FY19</th><th>FY20</th><th>FY21</th><th>FY22</th><th>FY23</th><th>FY24</th><th>FY25</th><th>TTM</th></tr>
+    <tr><td>Net Income</td><td>45.7</td><td>48.4</td><td>59.5</td><td>55.3</td><td>57.4</td><td>94.7</td><td>99.8</td><td>97.0</td><td>93.7</td><td>112.0</td><td>122.6</td></tr>
+    <tr><td>D&A</td><td>10.5</td><td>10.2</td><td>10.9</td><td>12.5</td><td>11.1</td><td>11.3</td><td>11.1</td><td>11.5</td><td>11.4</td><td>11.7</td><td>12.6</td></tr>
+    <tr><td>SBC</td><td>4.2</td><td>4.8</td><td>5.3</td><td>6.1</td><td>6.8</td><td>7.9</td><td>9.0</td><td>10.8</td><td>11.7</td><td>12.9</td><td>13.5</td></tr>
+    <tr class="bold"><td><strong>OCF</strong></td><td>66.2</td><td>64.2</td><td>77.4</td><td>69.4</td><td>80.7</td><td>104.0</td><td>122.2</td><td>110.5</td><td>118.3</td><td>111.5</td><td>140.2</td></tr>
+    <tr class="spacer"><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+    <tr><td>CapEx</td><td class="neg">-13.5</td><td class="neg">-12.8</td><td class="neg">-13.3</td><td class="neg">-10.5</td><td class="neg">-7.3</td><td class="neg">-11.1</td><td class="neg">-10.7</td><td class="neg">-11.0</td><td class="neg">-9.4</td><td class="neg">-12.7</td><td class="neg">-11.0</td></tr>
+    <tr><td>Buybacks</td><td class="neg">-29.7</td><td class="neg">-32.9</td><td class="neg">-72.7</td><td class="neg">-66.9</td><td class="neg">-72.4</td><td class="neg">-86.0</td><td class="neg">-89.4</td><td class="neg">-77.5</td><td class="neg">-94.9</td><td class="neg">-90.7</td><td class="neg">-78.5</td></tr>
+    <tr><td>Dividends</td><td class="neg">-12.2</td><td class="neg">-12.8</td><td class="neg">-13.7</td><td class="neg">-14.1</td><td class="neg">-14.1</td><td class="neg">-14.5</td><td class="neg">-14.8</td><td class="neg">-15.0</td><td class="neg">-15.2</td><td class="neg">-15.4</td><td class="neg">-15.6</td></tr>
+    </table></div>
+    <h4 style="color:var(--text2);margin:20px 0 8px;">自由现金流推导</h4>
+    <div class="scroll-x"><table>
+    <tr><th>($B)</th><th>FY16</th><th>FY17</th><th>FY18</th><th>FY19</th><th>FY20</th><th>FY21</th><th>FY22</th><th>FY23</th><th>FY24</th><th>FY25</th><th>TTM</th></tr>
+    <tr><td>OCF</td><td>66.2</td><td>64.2</td><td>77.4</td><td>69.4</td><td>80.7</td><td>104.0</td><td>122.2</td><td>110.5</td><td>118.3</td><td>111.5</td><td>140.2</td></tr>
+    <tr><td>- CapEx</td><td class="neg">-13.5</td><td class="neg">-12.8</td><td class="neg">-13.3</td><td class="neg">-10.5</td><td class="neg">-7.3</td><td class="neg">-11.1</td><td class="neg">-10.7</td><td class="neg">-11.0</td><td class="neg">-9.4</td><td class="neg">-12.7</td><td class="neg">-11.0</td></tr>
+    <tr class="bold highlight"><td><strong>= FCF</strong></td><td>52.7</td><td>51.4</td><td>64.1</td><td>58.9</td><td>73.4</td><td>93.0</td><td>111.4</td><td>99.6</td><td>108.8</td><td>98.8</td><td>129.2</td></tr>
+    <tr><td>- SBC</td><td>4.2</td><td>4.8</td><td>5.3</td><td>6.1</td><td>6.8</td><td>7.9</td><td>9.0</td><td>10.8</td><td>11.7</td><td>12.9</td><td>13.5</td></tr>
+    <tr class="bold highlight"><td><strong>= Strict FCF</strong></td><td>48.5</td><td>46.6</td><td>58.8</td><td>52.8</td><td>66.5</td><td>85.0</td><td>102.4</td><td>88.8</td><td>97.1</td><td>85.9</td><td>115.7</td></tr>
+    <tr class="spacer"><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+    <tr><td class="muted">FCF Margin</td><td class="muted">24.4%</td><td class="muted">22.4%</td><td class="muted">24.1%</td><td class="muted">22.6%</td><td class="muted">26.7%</td><td class="muted">25.4%</td><td class="muted">28.3%</td><td class="muted">26.0%</td><td class="muted">27.8%</td><td class="muted">23.7%</td><td class="muted">28.6%</td></tr>
+    <tr><td class="muted">Strict FCF Margin</td><td class="muted">22.5%</td><td class="muted">20.3%</td><td class="muted">22.1%</td><td class="muted">20.3%</td><td class="muted">24.2%</td><td class="muted">23.2%</td><td class="muted">26.0%</td><td class="muted">23.2%</td><td class="muted">24.8%</td><td class="muted">20.6%</td><td class="muted">25.6%</td></tr>
+    <tr><td class="muted">CapEx/Revenue</td><td class="muted">6.3%</td><td class="muted">5.6%</td><td class="muted">5.0%</td><td class="muted">4.0%</td><td class="muted">2.7%</td><td class="muted">3.0%</td><td class="muted">2.7%</td><td class="muted">2.9%</td><td class="muted">2.4%</td><td class="muted">3.1%</td><td class="muted">2.4%</td></tr>
+    <tr><td class="muted">OCF / Net Income</td><td class="muted">145%</td><td class="muted">133%</td><td class="muted">130%</td><td class="muted">126%</td><td class="muted">141%</td><td class="muted">110%</td><td class="muted">122%</td><td class="muted">114%</td><td class="muted">126%</td><td class="muted">100%</td><td class="muted">114%</td></tr>
+    </table></div>
+    <div class="grid-2" style="margin-top:20px;">
+      <div><h4 style="color:var(--text2);margin-bottom:8px;">FCF 增长 (CAGR)</h4><table>
+        <tr><th>周期</th><th>OCF</th><th>FCF</th><th>Strict FCF</th></tr>
+        <tr><td>10-Year</td><td>6.0%</td><td>7.2%</td><td>6.6%</td></tr>
+        <tr><td>5-Year</td><td>6.7%</td><td>6.1%</td><td>5.2%</td></tr>
+        <tr><td>3-Year</td><td>-3.0%</td><td>-3.9%</td><td>-5.7%</td></tr>
+      </table></div>
+      <div><h4 style="color:var(--text2);margin-bottom:8px;">资本配置 (5年)</h4>
+      <div class="code-block">累计 OCF:              $566B
+累计 Strict FCF:       $459B (81%)
+
+资本分配:               $B     %OCF
+  CapEx                   55       10%
+  回购                  439       77%
+  分红                    75       13%
+  <span style="color:var(--green)">股东回报合计          514       91%</span>
+
+股份: 17.5B &rarr; 15.0B (-14%)</div>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="section">
+  <div class="section-header"><h2>Step 8: 财务健康</h2><span class="badge badge-green">评分: 8.7/10</span></div>
+  <div class="section-body"><div class="grid-2">
+      <div>
+        <h4 style="color:var(--text2);margin-bottom:8px;">三表交叉验证</h4>
+        <table>
+          <tr><th style="text-align:left">检查项</th><th>结果</th></tr>
+          <tr><td>BS balanced (A = L + E)</td><td class="pos">PASS</td></tr>
+          <tr><td>CF starts from Net Income</td><td class="pos">PASS</td></tr>
+          <tr><td>IS NI = CF NI</td><td class="pos">PASS</td></tr>
+          <tr><td>OCF > NI consistently</td><td class="pos">PASS</td></tr>
+        </table>
+        <h4 style="color:var(--text2);margin:16px 0 8px;">营运资本效率</h4>
+        <table>
+          <tr><th>Metric</th><th>FY21</th><th>FY22</th><th>FY23</th><th>FY24</th><th>FY25</th></tr>
+          <tr><td>DSO (days)</td><td>51</td><td>56</td><td>58</td><td>62</td><td>64</td></tr>
+          <tr><td>DIO (days)</td><td>11</td><td>8</td><td>11</td><td>13</td><td>9</td></tr>
+          <tr><td>DPO (days)</td><td>94</td><td>105</td><td>107</td><td>120</td><td>115</td></tr>
+          <tr class="bold highlight"><td><strong>CCC (days)</strong></td><td class="pos">-31</td><td class="pos">-40</td><td class="pos">-38</td><td class="pos">-45</td><td class="pos">-42</td></tr>
+        </table>
+      </div>
+      <div>
+        <h4 style="color:var(--text2);margin-bottom:16px;">健康评分卡</h4>
+        <div class="score-row"><span class="score-label">Profitability</span><div class="score-bar"><div class="score-fill" style="width:80%;background:var(--green);"></div></div><span class="score-val" style="color:var(--green)">8/10</span></div>
+        <div class="score-row"><span class="score-label">Revenue Growth</span><div class="score-bar"><div class="score-fill" style="width:70%;background:var(--yellow);"></div></div><span class="score-val" style="color:var(--yellow)">7/10</span></div>
+        <div class="score-row"><span class="score-label">Cash Generation</span><div class="score-bar"><div class="score-fill" style="width:80%;background:var(--green);"></div></div><span class="score-val" style="color:var(--green)">8/10</span></div>
+        <div class="score-row"><span class="score-label">Balance Sheet</span><div class="score-bar"><div class="score-fill" style="width:90%;background:var(--green);"></div></div><span class="score-val" style="color:var(--green)">9/10</span></div>
+        <div class="score-row"><span class="score-label">Capital Allocation</span><div class="score-bar"><div class="score-fill" style="width:100%;background:var(--green);"></div></div><span class="score-val" style="color:var(--green)">10/10</span></div>
+        <div class="score-row"><span class="score-label">Earnings Quality</span><div class="score-bar"><div class="score-fill" style="width:90%;background:var(--green);"></div></div><span class="score-val" style="color:var(--green)">9/10</span></div>
+        <div class="score-row"><span class="score-label">Dilution Mgmt</span><div class="score-bar"><div class="score-fill" style="width:100%;background:var(--green);"></div></div><span class="score-val" style="color:var(--green)">10/10</span></div>
+        <div style="border-top:1px solid var(--border);margin-top:12px;padding-top:12px;">
+          <div class="score-row"><span class="score-label" style="font-weight:700;">OVERALL</span><div class="score-bar"><div class="score-fill" style="width:87.14285714285714%;background:linear-gradient(90deg,var(--green),var(--accent));"></div></div><span class="score-val" style="color:var(--green);font-size:18px;">8.7</span></div>
+        </div>
+        <div style="margin-top:20px;">
+          <div style="margin-bottom:8px;"><span class="tag tag-green">[+]</span> Strong profitability (GM 47%, OM 32%)</div>
+          <div style="margin-bottom:8px;"><span class="tag tag-green">[+]</span> Excellent cash generation (OCF/NI 114%)</div>
+          <div style="margin-bottom:8px;"><span class="tag tag-green">[+]</span> Shareholder-friendly (91% of OCF returned)</div>
+          <div style="margin-bottom:8px;"><span class="tag tag-green">[+]</span> Share count reduced 32% in 10yr</div>
+          <div style="margin-bottom:8px;"><span class="tag tag-green">[+]</span> Low Leverage, ND/EBITDA 0.1x</div>
+          <div style="margin-bottom:8px;"><span class="tag tag-green">[+]</span> Piotroski 9/9, Altman Z 12.6</div>
+          <div style="margin-top:16px;margin-bottom:8px;"><span class="tag tag-red">[-]</span> Revenue growth slowing (3yr CAGR 1.8%)</div>
+          <div style="margin-bottom:8px;"><span class="tag tag-red">[-]</span> Elevated GAAP PE 36.8x</div>
+          <div style="margin-bottom:8px;"><span class="tag tag-red">[-]</span> iPhone ~50% of revenue</div>
+          <div style="margin-bottom:8px;"><span class="tag tag-red">[-]</span> China ~15%, geopolitical risk</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="footnote" style="text-align:center;margin-top:24px;padding:16px;border-top:1px solid var(--border);">
+  Stock Valuation Pro v8.0 | 数据源: FMP Premium | 由 Claude Code 生成
+</div>
+</div></body></html>
