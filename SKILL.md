@@ -82,8 +82,8 @@ Step 0c: 拉取管理层指引 + 最近新闻 + 一次性项目信息
 ```
 Step 1: 公司类型申报 + 一句话定义
 Step 2: 业务结构分层
-Step 3: 护城河评分（6维度）
-Step 4: 优缺点分析 + 财务质量评分
+Step 3: 护城河评分（5维度, Logic Gate强制推理）
+Step 4: 优缺点分析（3-Part Chain: Evidence→Peer→Transmission）
         ↓
     ✅ 定性分析完整性检查
 ```
@@ -372,7 +372,10 @@ stock-valuation-pro-v8.0/
 │
 ├── executors/                            [分析执行指南]
 │   ├── step-0-data-prep.md              [数据拉取+TTM手动计算]
-│   ├── step-1-4-qualitative.md          [定性分析+护城河]
+│   ├── steps-1-4-pipeline-orchestrator.md [Pipeline调度主控 v9.0]
+│   ├── step-1-2-micro-skill-A.md        [Step 1+2: 公司定义+营收结构]
+│   ├── step-3-micro-skill-B.md          [Step 3: 护城河5维度+Logic Gate]
+│   ├── step-4-micro-skill-C.md          [Step 4: Pros/Cons 3-Part Chain]
 │   ├── step-5-income-statement.md       [利润表+PE推导+百分位通道]
 │   ├── step-6-balance-sheet.md          [资产负债表+比率]
 │   ├── step-7-cash-flow.md              [现金流+严格FCF]
@@ -416,9 +419,22 @@ stock-valuation-pro-v8.0/
 - **`fetch_financial_data.py`**：读取本地FMP Premium缓存（30年数据），MCP API仅作fallback
 - **`import_fmp_package.py`**：将FMP数据包批量导入到 `cache/{TICKER}/`
 - **`generate_report.py`**：生成自包含HTML报告（暗色主题，中文标签+英文金融术语）
-- **`validate_analysis.py`**：**分析验证器** — 扫描markdown报告，检查21项规则（PE框架+通用规则），输出评分
+- **`validate_analysis.py`**：**分析验证器** — 扫描markdown报告，检查27项规则（PE框架+Pipeline+通用规则），输出评分
 - **`calculator.py`**：所有财务计算（PE、FCF、EPS、WACC等）
 - **`news_scraper.py`**：新闻搜索、时效性判断、内容过滤
+
+### Steps 1-4 Micro-Skill Pipeline（v9.0 新增）
+
+v8.0的单文件 `step-1-4-qualitative.md` 已拆分为3个串行Micro-Skill，解决Token过载导致的格式降级问题：
+- **Micro-A** (Step 1+2): 3个数据文件 → 公司定义 + 营收结构表 → HANDOFF_JSON
+- **Micro-B** (Step 3): 2个数据文件 + HANDOFF_JSON → 5维度护城河 + Logic Gate → HANDOFF_JSON_B
+- **Micro-C** (Step 4): 2个数据文件 + 两个HANDOFF → 3 Pros + 3 Cons (3-Part Chain) → PIPELINE_SUMMARY
+
+关键机制：
+- **TOKEN-LEVEL FORMAT LOCK**: 每个Micro-Skill输出前自检格式合规性
+- **Logic Gate**: 护城河每个维度强制4步推理（数据→为何非2→为何非0→结论）
+- **3-Part Chain**: 每个Pro/Con必须包含 Evidence → Peer Comparison → Financial Transmission
+- **HANDOFF_JSON**: 结构化上下文在Micro之间传递，防止信息丢失
 
 ### PE估值框架（v9.0 新增）
 

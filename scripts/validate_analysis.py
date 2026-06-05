@@ -502,7 +502,111 @@ class AnalysisValidator:
                        CheckResult.WARN, "No share count forecast found; FY+5 EPS must use FY+5 shares")
 
     # ========================================================================
-    # SECTION H: Current Fair Value (PE Framework Section 3)
+    # SECTION H: Micro-Skill Pipeline (Steps 1-4 v9.0)
+    # ========================================================================
+
+    def check_handoff_json(self):
+        """PL-01: HANDOFF_JSON structured context passing must exist."""
+        has_handoff = self._has("HANDOFF_JSON", "handoff_json")
+        if has_handoff:
+            self._add("PL-01", "Pipeline", "HANDOFF_JSON context passing",
+                       CheckResult.PASS)
+        else:
+            self._add("PL-01", "Pipeline", "HANDOFF_JSON context passing",
+                       CheckResult.WARN, "No HANDOFF_JSON found — expected if using v9.0 pipeline")
+
+    def check_logic_gates(self):
+        """PL-02: Moat scoring must use Logic Gate (4-step reasoning)."""
+        gate_count = len(re.findall(r"GATE-[1234]", self.text, re.IGNORECASE))
+        if gate_count >= 15:  # 5 dimensions * 3 gates minimum
+            self._add("PL-02", "Pipeline", "Logic Gate moat reasoning (4-step per dimension)",
+                       CheckResult.PASS, f"Found {gate_count} gate references")
+        elif gate_count >= 5:
+            self._add("PL-02", "Pipeline", "Logic Gate moat reasoning (4-step per dimension)",
+                       CheckResult.WARN, f"Only {gate_count} gate references (expect 20 for 5 dimensions)")
+        else:
+            # Check if moat reasoning exists in another format
+            has_why_not = self._has("Why NOT 2", "Why NOT 0", "why not higher", "why not lower")
+            if has_why_not:
+                self._add("PL-02", "Pipeline", "Logic Gate moat reasoning (4-step per dimension)",
+                           CheckResult.PASS, "Logic Gate format detected via Why NOT columns")
+            else:
+                self._add("PL-02", "Pipeline", "Logic Gate moat reasoning (4-step per dimension)",
+                           CheckResult.FAIL, "Moat scores must include Logic Gate reasoning for each dimension")
+
+    def check_three_part_chain(self):
+        """PL-03: Pros/Cons must use 3-Part Chain (Evidence + Peer + Transmission)."""
+        has_evidence = self._has("Evidence:", "evidence:")
+        has_peer = self._has("Peer Comparison:", "peer comparison:")
+        has_transmission = self._has("Financial Transmission:", "financial transmission:")
+        parts_found = sum([has_evidence, has_peer, has_transmission])
+        if parts_found == 3:
+            self._add("PL-03", "Pipeline", "3-Part Chain for Pros/Cons",
+                       CheckResult.PASS, "All 3 chain links found")
+        elif parts_found >= 1:
+            missing = []
+            if not has_evidence: missing.append("Evidence")
+            if not has_peer: missing.append("Peer Comparison")
+            if not has_transmission: missing.append("Financial Transmission")
+            self._add("PL-03", "Pipeline", "3-Part Chain for Pros/Cons",
+                       CheckResult.WARN, f"Missing chain links: {', '.join(missing)}")
+        else:
+            self._add("PL-03", "Pipeline", "3-Part Chain for Pros/Cons",
+                       CheckResult.FAIL, "Pros/Cons must have Evidence → Peer Comparison → Financial Transmission")
+
+    def check_pros_cons_count(self):
+        """PL-04: Exactly 3 Pros and 3 Cons required."""
+        pro_count = len(re.findall(r"\*\*Pro\s*\d", self.text))
+        con_count = len(re.findall(r"\*\*Con\s*\d", self.text))
+        if pro_count == 3 and con_count == 3:
+            self._add("PL-04", "Pipeline", "Exactly 3 Pros + 3 Cons",
+                       CheckResult.PASS)
+        elif pro_count > 0 or con_count > 0:
+            self._add("PL-04", "Pipeline", "Exactly 3 Pros + 3 Cons",
+                       CheckResult.WARN, f"Found {pro_count} Pros and {con_count} Cons (expect 3+3)")
+        else:
+            # Check alternative formats
+            if self._has("Pro", "Con", "优势", "风险"):
+                self._add("PL-04", "Pipeline", "Exactly 3 Pros + 3 Cons",
+                           CheckResult.WARN, "Pros/Cons found but not in expected **Pro N** format")
+            else:
+                self._add("PL-04", "Pipeline", "Exactly 3 Pros + 3 Cons",
+                           CheckResult.FAIL, "No Pros/Cons section found")
+
+    def check_moat_5_dimensions(self):
+        """PL-05: Moat must use 5-dimension framework."""
+        dimensions = ["switching cost", "network effect", "cost advantage",
+                      "intangible asset", "scale economy"]
+        found = [d for d in dimensions if self._has(d)]
+        if len(found) >= 5:
+            self._add("PL-05", "Pipeline", "Moat 5-dimension framework",
+                       CheckResult.PASS, "All 5 dimensions found")
+        elif len(found) >= 3:
+            self._add("PL-05", "Pipeline", "Moat 5-dimension framework",
+                       CheckResult.WARN, f"Found {len(found)}/5: {', '.join(found)}")
+        else:
+            self._add("PL-05", "Pipeline", "Moat 5-dimension framework",
+                       CheckResult.FAIL, f"Only {len(found)}/5 moat dimensions found")
+
+    def check_pipeline_completion(self):
+        """PL-06: Pipeline completion markers present."""
+        has_micro_a = self._has("MICRO-A COMPLETE")
+        has_micro_b = self._has("MICRO-B COMPLETE")
+        has_micro_c = self._has("MICRO-C COMPLETE")
+        completed = sum([has_micro_a, has_micro_b, has_micro_c])
+        if completed == 3:
+            self._add("PL-06", "Pipeline", "Pipeline completion markers (A+B+C)",
+                       CheckResult.PASS)
+        elif completed > 0:
+            self._add("PL-06", "Pipeline", "Pipeline completion markers (A+B+C)",
+                       CheckResult.WARN, f"Only {completed}/3 completion markers found")
+        else:
+            # Not necessarily a failure — older analyses won't have these
+            self._add("PL-06", "Pipeline", "Pipeline completion markers (A+B+C)",
+                       CheckResult.SKIP, "No pipeline markers — may be pre-v9.0 analysis")
+
+    # ========================================================================
+    # SECTION I: Current Fair Value (PE Framework Section 3)
     # ========================================================================
 
     def check_fair_value_bidirectional(self):
@@ -541,6 +645,14 @@ class AnalysisValidator:
         self.check_pe_5factors()            # PE-11
         self.check_five_anchors()           # PE-12
         self.check_fair_value_bidirectional()  # PE-13
+
+        # Pipeline checks (Steps 1-4 v9.0)
+        self.check_handoff_json()            # PL-01
+        self.check_logic_gates()             # PL-02
+        self.check_three_part_chain()         # PL-03
+        self.check_pros_cons_count()          # PL-04
+        self.check_moat_5_dimensions()        # PL-05
+        self.check_pipeline_completion()      # PL-06
 
         # Forecast checks
         self.check_confidence_markers()     # FC-01
