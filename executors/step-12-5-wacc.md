@@ -1,132 +1,228 @@
-# Step 12.5: WACC Calculation
+# STEP 12.5 — WACC CALCULATION
+# Pipeline Position: Step 12.5 of 18 (Discount Rate)
+# Version: v10.0
+# Architecture: Python calculation (wacc_engine in forecast_engine.py)
 
-<instructions>
-Calculate Weighted Average Cost of Capital (WACC) for DCF discounting and terminal value. Occurs AFTER Step 12b (share count) and BEFORE Step 13 (valuation models).
+---
 
-**Hard Rules:**
-- Beta MUST be Blume-adjusted: `Blume_Beta = 0.67 × Raw_Beta + 0.33`
-- Never use raw Beta directly in cost of equity
-- Terminal PE from WACC is informational (direction guide), not a direct target PE
-</instructions>
+## EXECUTION CONTRACT
 
-<data_inputs>
-- Risk-free rate: Current 10-Year US Treasury yield (from Step 0 or web lookup)
-- Raw Beta: From `cache/{TICKER}/profile.json` or `key_metrics_ttm.json`
-- Debt/equity data: From Step 6 (total debt, interest expense, tax rate)
-- Market cap: Current price × diluted shares (from Step 0)
-- Shiller PE, VIX: Look up current values for market state assessment
-</data_inputs>
+DATA INPUTS THIS CALL:
+  1. HANDOFF_STEP6  → total_debt, interest_coverage_ttm, net_debt_ebitda
+  2. HANDOFF_STEP5  → tax_rate_effective_5yr_median
+  3. cache/{TICKER}/profile.json            → ONLY: beta, marketCap
+  4. cache/{TICKER}/key_metrics_ttm.json     → ONLY: enterpriseValueTTM
+  5. 10-Year US Treasury yield              → current risk-free rate (macro data or manual input)
+  6. Shiller PE (S&P 500) + VIX             → market state assessment for ERP
 
-<analysis_steps>
+FORBIDDEN:
+  - Using raw Beta without Blume adjustment
+  - Adjusting WACC based on "gut feel" — formula is locked
+  - Using WACC < 6% or > 15% without explicit justification
 
-## 12.5a: Assess Market State & Choose ERP
+OUTPUT CONTRACT:
+  → EXACTLY: 1 Market State table + 1 WACC Calculation block + 1 Sensitivity table + 1 HANDOFF JSON
+  → All calculations executable by Python (forecast_engine.py wacc functions)
 
-1. **Look up** current Shiller PE (S&P 500) and VIX.
-2. **Select** Equity Risk Premium (ERP) based on market conditions:
+---
 
-```
-IF Shiller PE > 25 AND VIX < 15  → Bubble conditions    → ERP = 4.8%
-IF Shiller PE 20-25 AND VIX 15-25 → Normal conditions   → ERP = 5.0%
-IF Shiller PE < 20 OR VIX > 25   → Stressed conditions  → ERP = 5.5%
-```
+## TOKEN-LEVEL FORMAT LOCK
 
-## 12.5b: Calculate Blume-Adjusted Beta
+BEFORE generating output, confirm internally:
+  LOCK-12.5-1: Beta is Blume-adjusted (not raw)?
+  LOCK-12.5-2: ERP selected based on stated Shiller PE + VIX criteria?
+  LOCK-12.5-3: Risk-free rate sourced and dated?
+  LOCK-12.5-4: WACC sensitivity table present (±1% Ke, ±0.5% terminal growth)?
+  LOCK-12.5-5: Terminal PE implied and compared to Step 15 target PE range?
 
-3. **Extract** raw Beta from data.
-4. **Apply** Blume adjustment: `Blume_Beta = 0.67 × Raw + 0.33 × 1.0`
-5. **Flag** if raw Beta <0.5 (unusual, possible data error) or >2.0 (highly volatile).
+ALL 5 must = YES. If any = NO → fix before proceeding.
 
-| Raw Beta | Calculation | Blume Beta |
-|----------|-------------|-----------|
-| 0.8 | 0.67×0.8 + 0.33 | 0.87 |
-| 1.0 | 0.67×1.0 + 0.33 | 1.00 |
-| 1.5 | 0.67×1.5 + 0.33 | 1.34 |
-| 2.0 | 0.67×2.0 + 0.33 | 1.67 |
+---
 
-## 12.5c: Calculate Cost of Equity (Ke)
+## ANTI-DRIFT RULES
 
-6. **Calculate**: `Ke = Risk-Free Rate + Blume_Beta × ERP`
-7. **Verify** result is reasonable: typically 8-15% for public companies.
+RULE-1 (Formula Lock):
+  Every calculation uses exactly the formulas below. No modifications.
 
-## 12.5d: Calculate Cost of Debt (Kd)
+RULE-2 (Blume Beta):
+  Blume_Beta = 0.67 × Raw_Beta + 0.33 × 1.0
+  Raw Beta from profile.json. If raw beta < 0.5 or > 2.0 → flag but still use.
 
-8. **Calculate** pre-tax: `Kd = Interest Expense / Total Debt`
-9. **Calculate** after-tax: `Kd_after_tax = Kd × (1 - Tax Rate)`
-10. **If** company is net cash and has minimal debt, set Kd contribution to ~0.
+RULE-3 (ERP Selection — mechanical):
+  Read Shiller PE and VIX. Apply:
+    Shiller PE > 30 AND VIX < 15   → BUBBLE    → ERP = 4.5%
+    Shiller PE > 25 AND VIX < 20   → ELEVATED  → ERP = 4.8%
+    Shiller PE 20-25 AND VIX 15-25 → NORMAL    → ERP = 5.0%
+    Shiller PE 15-20 OR VIX 25-30  → CAUTIOUS  → ERP = 5.5%
+    Shiller PE < 15 OR VIX > 30    → STRESSED  → ERP = 6.0%
 
-## 12.5e: Calculate WACC
+RULE-4 (Net Cash Companies):
+  If HANDOFF_STEP6.net_debt_ebitda < 0 (net cash):
+    Kd contribution ≈ 0
+    WACC ≈ Ke × (E/V) where V uses gross debt, not net debt
+    State: "Net cash company — debt weight minimal, WACC ≈ Ke"
 
-11. **Calculate** capital structure weights:
-```
-Market Cap (E) = Current Price × Diluted Shares
-Debt (D)       = Total Debt (book value)
-Total EV (V)   = E + D
-E/V = Equity weight
-D/V = Debt weight  (must sum to 100%)
-```
+---
 
-12. **Calculate**: `WACC = (E/V) × Ke + (D/V) × Kd_after_tax`
-13. **Verify**: Result typically 7-12% for mature companies.
+## CALCULATION (Python-executable)
 
-## 12.5f: Terminal Value Direction
+```python
+# === WACC CALCULATION — FIXED FORMULAS ===
 
-14. **Calculate** implied terminal PE: `(1 + Terminal_Growth) / (WACC - Terminal_Growth)`
-15. **State** terminal growth assumption (typically 2-3%, aligned with GDP).
-16. **Use** as sanity check: if your Step 13 target PE is below this → conservative. Above → needs justification.
+# INPUTS (from data sources)
+risk_free_rate = 0.0     # 10yr UST yield (e.g., 0.043 = 4.3%)
+raw_beta = 0.0           # from profile.json
+shiller_pe = 0.0         # current S&P 500 Shiller PE
+vix = 0.0                # current VIX
+total_debt_B = 0.0       # from HANDOFF_STEP6
+interest_expense_B = 0.0 # from HANDOFF_STEP6
+tax_rate = 0.0           # from HANDOFF_STEP5 (locked)
+market_cap_B = 0.0       # from profile.json
+terminal_growth = 0.0    # from HANDOFF_STEP9_12
 
-<guidelines>
-- **Don't over-optimize WACC**: Small changes in WACC (e.g., 9.0% vs 9.5%) have large effects on DCF terminal value. Be aware of this sensitivity and acknowledge it.
-- **Question your ERP choice**: The 4.8-5.5% range is a simplification. Academic estimates range from 3.5% to 7%. Your choice materially affects the output — state your reasoning.
-- **Beta is backward-looking**: Historical beta may not reflect future risk. A company pivoting into a new market (e.g., MRVL into AI) may have a different forward risk profile.
-- **For very low-debt companies**: WACC ≈ Ke because the debt weight is negligible. Don't waste time on precise Kd calculations if debt is <5% of enterprise value.
-</guidelines>
+# 1. Blume-adjusted Beta
+blume_beta = 0.67 * raw_beta + 0.33 * 1.0
 
-</analysis_steps>
+# 2. ERP (mechanical selection)
+if shiller_pe > 30 and vix < 15:
+    erp = 0.045
+elif shiller_pe > 25 and vix < 20:
+    erp = 0.048
+elif 20 <= shiller_pe <= 25 and 15 <= vix <= 25:
+    erp = 0.050
+elif shiller_pe < 20 or vix > 25:
+    erp = 0.055
+else:
+    erp = 0.050  # default normal
 
-<output_format>
-```
-═══════════════════════════════════════════════════════════════════
-WACC Calculation Summary
-═══════════════════════════════════════════════════════════════════
+# 3. Cost of Equity
+ke = risk_free_rate + blume_beta * erp
 
-【Market Conditions】
-Shiller PE (S&P 500):        XXX    (Assessment: Bubble/Normal/Stressed)
-VIX Index:                   XX
-ERP Selected:                X.X%
+# 4. Cost of Debt (after-tax)
+kd_pretax = interest_expense_B / total_debt_B if total_debt_B > 0 else 0
+kd_aftertax = kd_pretax * (1 - tax_rate)
 
-【Cost of Equity】
-Risk-Free Rate (10Y):        X.XX%  (Source: US Treasury, date)
-Raw Beta:                    X.XX   (Source: profile/key_metrics)
-Beta (Blume-adjusted):       X.XX   (0.67×X.XX + 0.33 = X.XX)
-Cost of Equity (Ke):         X.XX%  (X.XX% + X.XX × X.X% = X.XX%)
+# 5. Capital Structure Weights
+equity = market_cap_B
+debt = total_debt_B
+total_ev = equity + debt
+e_weight = equity / total_ev
+d_weight = debt / total_ev
 
-【Cost of Debt】
-Total Debt:                  $XXX M
-Annual Interest Expense:     $XX M
-Pre-tax Cost of Debt:        X.XX%
-Effective Tax Rate:          X.X%
-After-tax Cost of Debt:      X.XX%
+# 6. WACC
+wacc = e_weight * ke + d_weight * kd_aftertax
 
-【Capital Structure】
-Market Cap (E):              $XXX M (Price × Shares)
-Total Debt (D):              $XXX M
-Enterprise Value (V):        $XXX M
-Equity Weight (E/V):         XX.X%
-Debt Weight (D/V):           X.X%
-
-【WACC Calculation】
-WACC = (E/V) × Ke + (D/V) × Kd(after-tax)
-     = (XX.X% × X.XX%) + (X.X% × X.XX%)
-     = X.XX% + X.XX%
-     = X.XX%
-
-【Terminal Value Direction】
-Terminal Growth Rate:        X.X%
-Implied Terminal PE:         XX.Xx
-Assessment:                  [Conservative/Moderate/Aggressive]
-
-═══════════════════════════════════════════════════════════════════
+# 7. Terminal Value Direction
+implied_terminal_pe = (1 + terminal_growth) / (wacc - terminal_growth)
 ```
 
-**Next Step**: Step 13-16 (Multi-Model Valuation).
-</output_format>
+---
+
+## OUTPUT FORMAT
+
+```
+TABLE 12.5: WACC Calculation
+
+[Market State Assessment]
+  Shiller PE (S&P 500):    XX.X      (Date: YYYY-MM-DD)
+  VIX Index:               XX.X
+  Market State:            [BUBBLE / ELEVATED / NORMAL / CAUTIOUS / STRESSED]
+  ERP Selected:            X.X%
+
+[Cost of Equity]
+  Risk-Free Rate (10Y UST): X.XX%    (Date: YYYY-MM-DD, Source: Treasury.gov)
+  Raw Beta:                 X.XXx    (Source: profile.json)
+  Blume-Adjusted Beta:      X.XXx    (0.67 × X.XX + 0.33 = X.XX)
+  Cost of Equity (Ke):      X.XX%    (X.XX% + X.XX × X.X% = X.XX%)
+
+[Cost of Debt]
+  Total Debt:               $XX.X B
+  Interest Expense:         $X.X B
+  Pre-tax Cost of Debt:     X.XX%
+  Tax Rate (locked):        X.X%
+  After-tax Cost of Debt:   X.XX%
+
+[Capital Structure]
+  Market Cap (E):           $X,XXX B
+  Total Debt (D):           $XXX B
+  Enterprise Value (V):     $X,XXX B
+  Equity Weight (E/V):      XX.X%
+  Debt Weight (D/V):        X.X%
+
+[WACC]
+  WACC = (XX.X% × X.XX%) + (X.X% × X.XX%)
+       = X.XX% + X.XX%
+       = X.XX%
+
+[Terminal Value]
+  Terminal Growth Rate:     X.X%     (from HANDOFF_STEP9_12)
+  Implied Terminal PE:      XX.Xx    ((1 + X.X%) / (X.XX% - X.X%))
+  vs Step 15 PE range:      [Below / Within / Above]
+```
+
+### WACC Sensitivity Table (MANDATORY)
+
+```
+TABLE 12.5b: WACC Sensitivity Matrix
+
+                    Terminal Growth Rate
+WACC    |  2.0%   |  2.5%   |  3.0%   |  3.5%   |  4.0%   |
+--------|---------|---------|---------|---------|---------|
+Base-1% | XX.Xx   | XX.Xx   | XX.Xx   | XX.Xx   | XX.Xx   |  ← implied terminal PE
+Base    | XX.Xx   | XX.Xx   | **XX.Xx** | XX.Xx   | XX.Xx   |  ← base case highlighted
+Base+1% | XX.Xx   | XX.Xx   | XX.Xx   | XX.Xx   | XX.Xx   |
+
+Impact on DCF fair value (per share, holding FCF constant):
+  WACC -1%: +$XX (±X%)
+  WACC +1%: -$XX (±X%)
+  Terminal Growth ±0.5%: ±$XX (±X%)
+
+Key insight: [1 sentence about sensitivity, e.g., "WACC ±1% swings fair value ±15%,
+confirming DCF is directional, not precise"]
+```
+
+---
+
+## COMPLETION GATE
+
+```
+[STEP 12.5 COMPLETE — WACC CALCULATION]
+
+Risk-Free Rate: X.XX% (sourced, dated)
+Beta: Raw X.XX → Blume X.XX
+ERP: X.X% (Market State: [STATE])
+Ke: X.XX% | Kd(AT): X.XX% | WACC: X.XX%
+Terminal PE implied: XX.Xx
+Sensitivity table: [Y/N]
+```
+
+## HANDOFF_STEP12_5
+
+```json
+{
+  "ticker": "{TICKER}",
+  "risk_free_rate": 0.0,
+  "raw_beta": 0.0,
+  "blume_beta": 0.0,
+  "erp": 0.0,
+  "market_state": "NORMAL",
+  "ke": 0.0,
+  "kd_pretax": 0.0,
+  "kd_aftertax": 0.0,
+  "tax_rate_locked": 0.0,
+  "equity_weight": 0.0,
+  "debt_weight": 0.0,
+  "wacc": 0.0,
+  "terminal_growth_rate": 0.0,
+  "implied_terminal_pe": 0.0,
+  "wacc_sensitivity_range": "X.X% to X.X%",
+  "dcf_sensitivity_pct": 0.0
+}
+```
+
+-> HANDOFF_STEP12_5 consumed by:
+  Step 13-14 (DCF — WACC as discount rate + terminal growth)
+  Step 15 (PE — terminal PE as sanity check vs target PE)
+  Step 17 (Scenarios — WACC sensitivity informs risk range)
+
+**Next Step**: Step 13-16 (Multi-Model Valuation)

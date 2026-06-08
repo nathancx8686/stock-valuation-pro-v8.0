@@ -1,4 +1,7 @@
 {
+  "api_keys": {
+    "roic_ai": "YOUR_ROIC_AI_API_KEY_HERE"
+  },
   "cache_list": ["AAPL", "MSFT", "NVDA", "TSLA", "AMZN"],
   "cache_max_age_days": 7,
   "news_lookback_days": 30,

@@ -1,0 +1,316 @@
+{
+  "ticker": "AAPL",
+  "clean_date": "2026-06-06",
+  "source": "Motley Fool (fool.com)",
+  "transcripts_cleaned": [
+    {
+      "quarter": "Q2",
+      "fiscal_year": "FY2026",
+      "publish_date": "2026-04-30",
+      "total_raw_chars": 50623,
+      "facts_count": 20,
+      "facts_by_category": {
+        "guidance": 5,
+        "risk": 7,
+        "strategic_event": 3,
+        "financial_result": 3,
+        "market_position": 2
+      },
+      "facts": [
+        {
+          "fact": "As we move ahead into June, I would like to review our outlook, which includes the types of forward-looking information that Suhasini referred to.",
+          "category": "guidance",
+          "metric": null,
+          "source_verbatim": true
+        },
+        {
+          "fact": "We expect Services revenue to grow at a year-over-year rate similar to what we reported in March, after removing the favorable year-over-year impact from foreign exchange tailwinds.",
+          "category": "guidance",
+          "metric": null,
+          "source_verbatim": true
+        },
+        {
+          "fact": "We expect gross margin to be between 47.5% and 48.5%.",
+          "category": "guidance",
+          "metric": "47.5%",
+          "source_verbatim": true
+        },
+        {
+          "fact": "We expect operating expenses to be between $18.8 billion and $19.1 billion.",
+          "category": "guidance",
+          "metric": "$18.8 billion",
+          "source_verbatim": true
+        },
+        {
+          "fact": "We expect OI&E to be around $250 million, excluding any potential impact from the mark-to-market of minority investments, and our tax rate to be around 17%.",
+          "category": "guidance",
+          "metric": "$250 million",
+          "source_verbatim": true
+        },
+        {
+          "fact": "Cook stated that “significantly higher memory costs” are expected to impact gross margin in the June quarter, with the effect likely to increase beyond June.Supply constraints affecting Mac mini and Mac Studio are anticipated to persist “several months” per Timothy D.",
+          "category": "risk",
+          "metric": null,
+          "source_verbatim": true
+        },
+        {
+          "fact": "Today, Apple Inc. is proud to report $111.2 billion in revenue, up 17% from a year ago and a March record, which was above the high end of our guidance range despite constraints.",
+          "category": "risk",
+          "metric": "$111.2 billion",
+          "source_verbatim": true
+        },
+        {
+          "fact": "Mac revenue was $8.4 billion for March, up 6% from a year ago despite supply constraints driven by higher-than-expected levels of demand.",
+          "category": "risk",
+          "metric": "$8.4 billion",
+          "source_verbatim": true
+        },
+        {
+          "fact": "We also faced supply constraints on iPhone and, to a lesser extent, on Mac.",
+          "category": "risk",
+          "metric": null,
+          "source_verbatim": true
+        },
+        {
+          "fact": "We believe if we remove the favorable benefit from foreign exchange and add back the unfavorable impact from supply constraints, we would have had a higher growth rate for total company revenue for the quarter.",
+          "category": "risk",
+          "metric": null,
+          "source_verbatim": true
+        },
+        {
+          "fact": "Importantly, the color we are providing assumes that global tariff rates, policies, and their application remain in effect as of this call, and the global macroeconomic outlook does not worsen from today.",
+          "category": "risk",
+          "metric": null,
+          "source_verbatim": true
+        },
+        {
+          "fact": "We expect our June total company revenue to grow by 14% to 17% year over year, which comprehends our best view of constrained supply.",
+          "category": "risk",
+          "metric": "14%",
+          "source_verbatim": true
+        },
+        {
+          "fact": "Cook noted that operating expenses rose 24% year over year, exceeding guidance due to a one-time SG&A expense, with R&D “accelerating much higher than the company overall.”SUMMARY\n\nApple (AAPL 1.08%) reported a major executive transition, with Timothy D.",
+          "category": "strategic_event",
+          "metric": "24%",
+          "source_verbatim": true
+        },
+        {
+          "fact": "Management signaled the end of a formal net cash neutrality target, increasing capital return flexibility while authorizing a new $100 billion buyback and raising the dividend.",
+          "category": "strategic_event",
+          "metric": "$100 billion",
+          "source_verbatim": true
+        },
+        {
+          "fact": "The quarter’s results included record Services revenue, broad customer acquisition, and material AI progress integrated across Apple silicon, as well as strong new-to-product metrics in emerging markets and a record installed base.\n\n## John Ternus pledged to maintain Apple’s “discipline” in finan...",
+          "category": "strategic_event",
+          "metric": null,
+          "source_verbatim": true
+        },
+        {
+          "fact": "Services reached an all-time revenue record, growing 16% from a year ago, while EPS set a March record of $2.10, up 22% year over year.",
+          "category": "financial_result",
+          "metric": "16%",
+          "source_verbatim": true
+        },
+        {
+          "fact": "Revenue was $6.9 billion, up 8% from a year ago. iPad continues to be a great choice for students, small business owners, artists, and so many others because it empowers entirely new ways to work, learn, create, and connect.",
+          "category": "financial_result",
+          "metric": "$6.9 billion",
+          "source_verbatim": true
+        },
+        {
+          "fact": "Now let us turn to Services, which set an all-time revenue record with $31 billion.",
+          "category": "financial_result",
+          "metric": "$31 billion",
+          "source_verbatim": true
+        },
+        {
+          "fact": "One is that on the Mac mini and the Mac Studio, both of these are amazing platforms for AI and agentic tools, and the customer recognition of that is happening faster than what we had predicted, and so we saw higher-than-expected demand.",
+          "category": "market_position",
+          "metric": null,
+          "source_verbatim": true
+        },
+        {
+          "fact": "The second reason is that the customer response to MacBook Neo has just been off the charts, with higher-than-expected demand.",
+          "category": "market_position",
+          "metric": null,
+          "source_verbatim": true
+        }
+      ],
+      "key_risks": [
+        "supply constraints affecting mac mini and mac studio are anticipated to persist “several months” per timothy d.",
+        "supply constraints driven by higher-than-expected levels of demand.",
+        "supply constraints on iphone and, to a lesser extent, on mac.",
+        "supply constraints, we would have had a higher growth rate for total company revenue for the quarter.",
+        "constraints were primarily driven by the availability of the advanced nodes our socs are produced on."
+      ],
+      "guidance_regex": {
+        "tax_rate_guidance": "17%"
+      }
+    },
+    {
+      "quarter": "Q1",
+      "fiscal_year": "FY2026",
+      "publish_date": "2026-01-29",
+      "total_raw_chars": 52931,
+      "facts_count": 20,
+      "facts_by_category": {
+        "guidance": 11,
+        "risk": 3,
+        "strategic_event": 3,
+        "financial_result": 3
+      },
+      "facts": [
+        {
+          "fact": "As we move ahead into March, I would like to review our outlook, which includes the types of forward-looking information that Suhasini referred to.",
+          "category": "guidance",
+          "metric": null,
+          "source_verbatim": true
+        },
+        {
+          "fact": "We expect services revenue to grow at a year-over-year rate similar to what we reported in December.",
+          "category": "guidance",
+          "metric": null,
+          "source_verbatim": true
+        },
+        {
+          "fact": "We expect gross margin to be between 48-49%.",
+          "category": "guidance",
+          "metric": "49%",
+          "source_verbatim": true
+        },
+        {
+          "fact": "We expect operating expenses to be between $18.4 billion and $18.7 billion, which is at a similar level to what we reported in December and driven by higher R&D on a year-over-year basis.",
+          "category": "guidance",
+          "metric": "$18.4 billion",
+          "source_verbatim": true
+        },
+        {
+          "fact": "We expect OI&E to be around $100 million, excluding any potential impact from the mark-to-market of minority investments, and our tax rate to be around 17.5%.",
+          "category": "guidance",
+          "metric": "$100 million",
+          "source_verbatim": true
+        },
+        {
+          "fact": "We do expect it to be a bit more of an impact on the Q2 gross margin, and that was comprehended in the outlook of 48 to 49% that Kevin gave earlier.",
+          "category": "guidance",
+          "metric": "49%",
+          "source_verbatim": true
+        },
+        {
+          "fact": "You know, we do not obviously provide outlooks beyond the current quarter.",
+          "category": "guidance",
+          "metric": null,
+          "source_verbatim": true
+        },
+        {
+          "fact": "First, it was encouraging to hear about the revenue growth outlook of 13% to 16% for March.",
+          "category": "guidance",
+          "metric": "13%",
+          "source_verbatim": true
+        },
+        {
+          "fact": "But there is nothing that rises to that kind of color that we would outline, you know, in the outlook.",
+          "category": "guidance",
+          "metric": null,
+          "source_verbatim": true
+        },
+        {
+          "fact": "I know you do not give outlooks for the full year, but how are you thinking about all of those different vectors and what that might mean for the overall smartphone market?",
+          "category": "guidance",
+          "metric": null,
+          "source_verbatim": true
+        },
+        {
+          "fact": "You know, we and that is reflected in the revenue guidance that Kevin gave earlier.",
+          "category": "guidance",
+          "metric": null,
+          "source_verbatim": true
+        },
+        {
+          "fact": "Email [email protected]\n\n## Risks\n\n\n## CEO Cook stated, \"We are currently constrained, and at this point, it is difficult to predict when supply and demand will balance,\" attributing the constraint to advanced node capacity and less flexibility in the supply chain.Management indicated growing mem...",
+          "category": "risk",
+          "metric": "19%",
+          "source_verbatim": true
+        },
+        {
+          "fact": "Management directly addressed supply constraints on advanced silicon nodes and forecasted ongoing gross margin pressures due to rising memory costs.",
+          "category": "risk",
+          "metric": null,
+          "source_verbatim": true
+        },
+        {
+          "fact": "Shareholder returns intensified, combining sizable stock buybacks and cash dividends, while capital allocation and R&D spending continued to scale as part of the broader innovation agenda.\n\n## Management revealed that the majority of new iPhone, Mac, iPad, and Watch buyers in India are new to tho...",
+          "category": "risk",
+          "metric": "$1.4 billion",
+          "source_verbatim": true
+        },
+        {
+          "fact": "Crucially, leadership outlined the strategic role of AI and Apple Intelligence—underscored by a new partnership with Google on foundational models and a commitment to personal, private, fully integrated experiences.",
+          "category": "strategic_event",
+          "metric": null,
+          "source_verbatim": true
+        },
+        {
+          "fact": "Since the launch of Apple Intelligence, we have introduced dozens of features, including writing tools and cleanup, and made it available in 15 languages.",
+          "category": "strategic_event",
+          "metric": null,
+          "source_verbatim": true
+        },
+        {
+          "fact": "Six years since launch, we are excited by the growing enthusiasm viewers have for Apple TV, and we are grateful for the accolades that have followed, most recently at the Critics' Choice and Golden Globe Awards.",
+          "category": "strategic_event",
+          "metric": null,
+          "source_verbatim": true
+        },
+        {
+          "fact": "We are reporting our best-ever quarter with $143.8 billion in revenue, up 16% from a year ago and exceeding our expectations.",
+          "category": "financial_result",
+          "metric": "$143.8 billion",
+          "source_verbatim": true
+        },
+        {
+          "fact": "Greater China also grew 38% year over year, driven by iPhone, which had record upgraders and double-digit growth on switchers.",
+          "category": "financial_result",
+          "metric": "38%",
+          "source_verbatim": true
+        },
+        {
+          "fact": "Turning to Mac, revenue was $8.4 billion for December.",
+          "category": "financial_result",
+          "metric": "$8.4 billion",
+          "source_verbatim": true
+        }
+      ],
+      "key_risks": [
+        "constraint to advanced node capacity and less flexibility in the supply chain.",
+        "supply constraints, notably on airpods pro 3.",
+        "supply constraints on advanced silicon nodes and forecasted ongoing gross margin pressures due to rising memory costs.",
+        "constraints on the airpods pro 3, and we believe the overall category would have grown had it not been for these constraints.",
+        "constraints that kevin referred to in his remarks and memory."
+      ],
+      "guidance_regex": {
+        "gross_margin_guidance": "48-49%",
+        "tax_rate_guidance": "17.5%"
+      }
+    }
+  ],
+  "summary": {
+    "latest_quarter": "Q2 FY2026",
+    "latest_date": "2026-04-30",
+    "guidance_items": 5,
+    "risk_items": 7,
+    "total_facts": 20,
+    "top_guidance": [
+      "As we move ahead into June, I would like to review our outlook, which includes the types of forward-looking information that Suhasini referred to.",
+      "We expect Services revenue to grow at a year-over-year rate similar to what we reported in March, after removing the favorable year-over-year impact f",
+      "We expect gross margin to be between 47.5% and 48.5%."
+    ],
+    "top_risks": [
+      "Cook stated that “significantly higher memory costs” are expected to impact gross margin in the June quarter, with the effect likely to increase beyon",
+      "Today, Apple Inc. is proud to report $111.2 billion in revenue, up 17% from a year ago and a March record, which was above the high end of our guidanc",
+      "Mac revenue was $8.4 billion for March, up 6% from a year ago despite supply constraints driven by higher-than-expected levels of demand."
+    ]
+  }
+}

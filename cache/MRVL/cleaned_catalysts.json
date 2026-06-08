@@ -1,0 +1,311 @@
+{
+  "ticker": "MRVL",
+  "clean_date": "2026-06-06",
+  "source": "Motley Fool (fool.com)",
+  "transcripts_cleaned": [
+    {
+      "quarter": "Q1",
+      "fiscal_year": "FY2027",
+      "publish_date": "2026-05-27",
+      "total_raw_chars": 65703,
+      "facts_count": 20,
+      "facts_by_category": {
+        "guidance": 10,
+        "risk": 3,
+        "strategic_event": 3,
+        "financial_result": 3,
+        "market_position": 1
+      },
+      "facts": [
+        {
+          "fact": "This robust demand is reflected in our guidance for the second quarter of 27, which we expect total company revenue to grow 12% sequentially and 35% year over year at the midpoint. $2.7 billion.",
+          "category": "guidance",
+          "metric": "$2.7 billion",
+          "source_verbatim": true
+        },
+        {
+          "fact": "On our earnings call last quarter, we indicated that beginning in Q2, we expected quarterly revenue growth throughout fiscal 27 to trend in the high single digit range sequentially on a percentage basis, Q4 revenue exiting the fiscal year at approximately $3 billion We are now guiding Q2 revenue ...",
+          "category": "guidance",
+          "metric": "$3 billion",
+          "source_verbatim": true
+        },
+        {
+          "fact": "As a result, we now expect overall Marvell revenue fiscal 27 to grow approximately 40% year over year to nearly $11.5 billion The increase in our revenue outlook continues to be driven by our data center which we now expect to grow approximately 50% this fiscal year.",
+          "category": "guidance",
+          "metric": "$11.5 billion",
+          "source_verbatim": true
+        },
+        {
+          "fact": "Notably, we expect our interconnect business to grow more than 70% year over year, well above our prior expectation of 50% growth.",
+          "category": "guidance",
+          "metric": "70%",
+          "source_verbatim": true
+        },
+        {
+          "fact": "Now looking ahead to fiscal 28, we are planning for the rate of cloud CapEx growth to moderate into the 30%-plus range, we expect strong data center revenue growth for Marvell to continue.",
+          "category": "guidance",
+          "metric": "30%",
+          "source_verbatim": true
+        },
+        {
+          "fact": "We expect our interconnect business to continue to outpace cloud CapEx growth reflecting strong 1.6T demand from scale out networking and more meaningful contributions from scale-up, scale-across networking.",
+          "category": "guidance",
+          "metric": null,
+          "source_verbatim": true
+        },
+        {
+          "fact": "Now expect our custom business to more than double year over year in fiscal 2 thousand 28 higher than our prior outlook and expect our Ethernet switching business to continue ramping As a result we expect data center revenue in fiscal 28 to grow approximately 55% year over year accelerating from ...",
+          "category": "guidance",
+          "metric": "55%",
+          "source_verbatim": true
+        },
+        {
+          "fact": "Aggregate, we now expect overall company revenue to grow approximately 45% in fiscal 28.",
+          "category": "guidance",
+          "metric": "45%",
+          "source_verbatim": true
+        },
+        {
+          "fact": "As a result, we now expect Marvell's fiscal 28 revenue to reach 16.5 billion roughly $1.5 billion higher than the outlook we provided on our earnings call last quarter.",
+          "category": "guidance",
+          "metric": "$1.5 billion",
+          "source_verbatim": true
+        },
+        {
+          "fact": "This outlook is supported by demand trends we are seeing today and by programs already in execution.",
+          "category": "guidance",
+          "metric": null,
+          "source_verbatim": true
+        },
+        {
+          "fact": "Email [email protected]\n\n## Takeaways\n\n\n## Total revenue -- $2.418 billion, up 9% sequentially and 28% year over year, exceeding the midpoint of guidance.Data center revenue -- $1.8 billion, representing 76% of total revenue, with 11% sequential and 27% year-over-year growth.Non-GAAP earnings per...",
+          "category": "risk",
+          "metric": "$2.418 billion",
+          "source_verbatim": true
+        },
+        {
+          "fact": "Externally, record-breaking bookings and strong customer demand signaled confidence in Marvell Technology’s multiyear growth cycle and its ability to deliver capital returns and operating leverage despite rapid scale up and M&A-driven integration costs.\n\n## Marvell Technology’s updated fiscal yea...",
+          "category": "risk",
+          "metric": "$16.5 billion",
+          "source_verbatim": true
+        },
+        {
+          "fact": "What is now changing is the push to build significantly larger AI clusters, which increasingly must span multiple data centers due to power and space constraints.",
+          "category": "risk",
+          "metric": null,
+          "source_verbatim": true
+        },
+        {
+          "fact": "Management highlighted an expanded partnership with NVIDIA (NASDAQ: NVDA) that directly integrates Marvell Technology’s custom silicon and optical networking into NVIDIA’s AI ecosystem, covering optics, NVLink fusion, and AI RAN for next-generation infrastructure.",
+          "category": "strategic_event",
+          "metric": null,
+          "source_verbatim": true
+        },
+        {
+          "fact": "Marvell Technology closed strategic acquisitions—Polariton for plasmonic silicon photonics and Celestial AI for photonic fabric technology—to expand its technology roadmap and maintain device leadership as data rates and system complexity increase.",
+          "category": "strategic_event",
+          "metric": null,
+          "source_verbatim": true
+        },
+        {
+          "fact": "Now let me turn to the expanded partnership we announced with NVIDIA, which reflects the growing importance of high speed connectivity, optical interconnect, and accelerated infrastructure in scaling AI.",
+          "category": "strategic_event",
+          "metric": null,
+          "source_verbatim": true
+        },
+        {
+          "fact": "For the first quarter of fiscal 27 Marvell delivered record revenue of $2.418 billion reflecting 9% sequential and 28% year over year growth.",
+          "category": "financial_result",
+          "metric": "$2.418 billion",
+          "source_verbatim": true
+        },
+        {
+          "fact": "Revenue exceeded the midpoint of guidance and as a result non-GAAP earnings per share of $0.80 exceeded the midpoint of guidance by $0.01 We are seeing strong demand and exceptional bookings across our entire data center portfolio.",
+          "category": "financial_result",
+          "metric": null,
+          "source_verbatim": true
+        },
+        {
+          "fact": "For our communications and other end markets, we continue to expect revenue growth of approximately 10% in fiscal 27.",
+          "category": "financial_result",
+          "metric": "10%",
+          "source_verbatim": true
+        },
+        {
+          "fact": "And we work very closely with all of our key customers and with our key suppliers to give them that forecast.",
+          "category": "market_position",
+          "metric": null,
+          "source_verbatim": true
+        }
+      ],
+      "key_risks": [
+        "decline mid-single digits sequentially, but grow high single digits year over year.",
+        "decline in the mid single digit range sequentially on a percentage basis, while growing in the high single digit range year over year on a percentage basis."
+      ],
+      "guidance_regex": {
+        "tax_rate_guidance": "11%",
+        "other_income_guidance": "$68M"
+      }
+    },
+    {
+      "quarter": "Q4",
+      "fiscal_year": "FY2026",
+      "publish_date": "2026-03-05",
+      "total_raw_chars": 69598,
+      "facts_count": 20,
+      "facts_by_category": {
+        "guidance": 12,
+        "risk": 1,
+        "strategic_event": 3,
+        "financial_result": 3,
+        "market_position": 1
+      },
+      "facts": [
+        {
+          "fact": "Guidance for both fiscal 2027 and 2028 revenue and EPS was raised, with management disclosing major upward revisions tied specifically to faster adoption and deeper customer commitments across AI-related data center connectivity, custom silicon, and interconnect.",
+          "category": "guidance",
+          "metric": null,
+          "source_verbatim": true
+        },
+        {
+          "fact": "Now turning to our results and business outlook.",
+          "category": "guidance",
+          "metric": null,
+          "source_verbatim": true
+        },
+        {
+          "fact": "This robust demand is reflected in our guidance for Q1 2027, with total company revenue forecasted to grow 8% sequentially at the midpoint to $2.4 billion.",
+          "category": "guidance",
+          "metric": "$2.4 billion",
+          "source_verbatim": true
+        },
+        {
+          "fact": "Looking ahead, we expect to grow revenue every quarter this fiscal year at a similarly strong sequential rate, which would result in Q4 revenue exceeding $3 billion exiting this year.",
+          "category": "guidance",
+          "metric": "$3 billion",
+          "source_verbatim": true
+        },
+        {
+          "fact": "As a result, we now expect overall Marvell Technology, Inc. revenue in 2027 to grow more than 30% year over year, approaching $11 billion.",
+          "category": "guidance",
+          "metric": "$11 billion",
+          "source_verbatim": true
+        },
+        {
+          "fact": "Notably, this outlook is meaningfully higher than what we communicated in our prior updates.",
+          "category": "guidance",
+          "metric": null,
+          "source_verbatim": true
+        },
+        {
+          "fact": "Some of you may recall in September 2025, during an investor call hosted by JPMorgan, we provided a fiscal 2027 revenue outlook of approximately $9.5 billion, which at that time was received positively as it was significantly higher than the market expectation.",
+          "category": "guidance",
+          "metric": "$9.5 billion",
+          "source_verbatim": true
+        },
+        {
+          "fact": "Today’s outlook approaching $11 billion raises our forecast by almost another $1 billion.",
+          "category": "guidance",
+          "metric": "$11 billion",
+          "source_verbatim": true
+        },
+        {
+          "fact": "The increase in our overall revenue outlook is all being driven by our data center business.",
+          "category": "guidance",
+          "metric": null,
+          "source_verbatim": true
+        },
+        {
+          "fact": "We expect all our key product lines in data center to be stronger than our prior outlook.",
+          "category": "guidance",
+          "metric": null,
+          "source_verbatim": true
+        },
+        {
+          "fact": "Notably, we expect our interconnect business to grow more than 50% year over year, well above our prior expectation of 30% growth.",
+          "category": "guidance",
+          "metric": "50%",
+          "source_verbatim": true
+        },
+        {
+          "fact": "For our communications and other end market, we expect 10% revenue growth in fiscal 2027.",
+          "category": "guidance",
+          "metric": "10%",
+          "source_verbatim": true
+        },
+        {
+          "fact": "Looking ahead to the first quarter, we expect our data center revenue to grow approximately 10% sequentially, including a seasonal sequential decline in on-premise data center revenue.",
+          "category": "risk",
+          "metric": "10%",
+          "source_verbatim": true
+        },
+        {
+          "fact": "Email [email protected]\n\n## Takeaways\n\n\n## Revenue -- $2.219 billion in the quarter, representing seven percent sequential growth and 22% year-over-year growth, driven by the data center end market.Full-year revenue -- $8.195 billion, up 42% year over year, with 45% growth excluding the divested ...",
+          "category": "strategic_event",
+          "metric": "$2.219 billion",
+          "source_verbatim": true
+        },
+        {
+          "fact": "Capital deployment focuses on strengthening the portfolio through strategic acquisitions (Celestial AI, XConn), while previous asset sales funded these moves.",
+          "category": "strategic_event",
+          "metric": null,
+          "source_verbatim": true
+        },
+        {
+          "fact": "Fiscal 2028 full-year revenue, EPS, and AI-linked growth projections were reset substantially higher, reflecting visibility from current backlog and in-production design wins poised to drive multiyear compounding growth rates.\n\n## The combination of organic business strength and substantial pipel...",
+          "category": "strategic_event",
+          "metric": "$250 million",
+          "source_verbatim": true
+        },
+        {
+          "fact": "In Q4 2026, Marvell Technology, Inc. delivered record revenue of $2.219 billion, reflecting 7% sequential growth.",
+          "category": "financial_result",
+          "metric": "$2.219 billion",
+          "source_verbatim": true
+        },
+        {
+          "fact": "Revenue exceeded the midpoint of guidance driven by our strong demand in our data center end market.",
+          "category": "financial_result",
+          "metric": null,
+          "source_verbatim": true
+        },
+        {
+          "fact": "As a result, non-GAAP earnings per share of $0.80 exceeded the midpoint of guidance by $0.10.",
+          "category": "financial_result",
+          "metric": null,
+          "source_verbatim": true
+        },
+        {
+          "fact": "We are winning new customers and expect to supply DCI modules to all five major U.S. hyperscalers this year.",
+          "category": "market_position",
+          "metric": null,
+          "source_verbatim": true
+        }
+      ],
+      "key_risks": [
+        "decline in on-premise data center revenue."
+      ],
+      "guidance_regex": {
+        "tax_rate_guidance": "11%",
+        "other_income_guidance": "$51M"
+      }
+    }
+  ],
+  "summary": {
+    "latest_quarter": "Q1 FY2027",
+    "latest_date": "2026-05-27",
+    "guidance_items": 10,
+    "risk_items": 3,
+    "total_facts": 20,
+    "top_guidance": [
+      "This robust demand is reflected in our guidance for the second quarter of 27, which we expect total company revenue to grow 12% sequentially and 35% y",
+      "On our earnings call last quarter, we indicated that beginning in Q2, we expected quarterly revenue growth throughout fiscal 27 to trend in the high s",
+      "As a result, we now expect overall Marvell revenue fiscal 27 to grow approximately 40% year over year to nearly $11.5 billion The increase in our reve"
+    ],
+    "top_risks": [
+      "Email [email protected]\n\n## Takeaways\n\n\n## Total revenue -- $2.418 billion, up 9% sequentially and 28% year over year, exceeding the midpoint of guida",
+      "Externally, record-breaking bookings and strong customer demand signaled confidence in Marvell Technology’s multiyear growth cycle and its ability to ",
+      "What is now changing is the push to build significantly larger AI clusters, which increasingly must span multiple data centers due to power and space "
+    ]
+  }
+}

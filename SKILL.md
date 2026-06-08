@@ -3,9 +3,9 @@ name: stock-valuation-pro-v8.0
 description: 完整的股票估值分析框架。输入股票代码（如AAPL），输出：定性分析（护城河、优缺点）→ 三表财务解读 → 非线性数据预测 → 多模型估值 → 目标价 + 估值通道可视化。支持智能数据缓存、时效性判断、多源新闻整合、1σ/2σ估值通道等核心功能。
 ---
 
-# Stock Valuation Pro v8.0
+# Stock Valuation Pro v10.0
 
-## 📌 Skill 概述
+## Skill 概述
 
 **功能**：完整的股票基本面分析和估值系统
 
@@ -13,340 +13,267 @@ description: 完整的股票估值分析框架。输入股票代码（如AAPL）
 
 **输出**：
 - 定性分析报告（公司定义、护城河、优缺点）
-- 财务三表解读 + 财务结论（5-10年历史 + 趋势分析）
-- 完整财务预测表（历史3年 + 预测5年，含Revenue、Gross Margin%、Net Margin%、FCF等）
+- 财务三表解读（10年历史 + HANDOFF结构化数据传递）
+- 完整财务预测表（历史2年 + 预测5年，Python引擎计算，LLM填参数）
 - 多模型估值目标价（PE、FCF、EV/EBITDA 等）
 - 估值通道可视化（1σ/2σ 历史百分位）
 - 牛熊情景分析 + 总回报预期
 
 ---
 
-## 🎯 使用场景
+## 架构核心（v10.0）
 
-- ✅ **日常快速分析**：每周分析2-3只新股票
-- ✅ **深度研究**：完整的18步基本面分析
-- ✅ **投资决策**：目标价 + 风险评估 + 建仓计划
-- ✅ **跟踪监测**：定期更新预测，对比当前价格
+### 双轨分离
+```
+LLM负责（推理层）:
+  - 定性判断（护城河、优缺点、增长逻辑）
+  - 填写Parameter Sheet（~10组参数数组 + 理由）
+  - Sanity Check验证（预测结果合理性）
+
+Python负责（计算层）:
+  - forecast_engine.py: 5年财务预测（Revenue→NI→OCF→FCF→EPS，20步公式链）
+  - WACC计算（Blume Beta + ERP + 敏感性矩阵）
+  - 勾稽验证（NI/Shares=EPS, OCF-CapEx=FCF）
+  - 格式化输出（TABLE 12/12a/12b）
+```
+
+### HANDOFF数据链
+```
+Step 5 → HANDOFF_STEP5 (revenue, margins, tax rate, PE percentiles, G/NG ratio)
+Step 6 → HANDOFF_STEP6 (leverage, ROIC, industry route, WC trend)
+Step 7 → HANDOFF_STEP7 (OCF, FCF, SBC, buyback, OCF/NI ratio, FCF yield)
+Step 8 → HANDOFF_STEP8 (health score, integrity check, 7-pillar breakdown)
+     ↓
+Step 9-12b → HANDOFF_STEP9_12 (5yr revenue/EPS/FCF arrays, bear/bull, shares)
+     ↓
+Step 12.5 → HANDOFF_STEP12_5 (WACC, Ke, terminal PE, sensitivity)
+     ↓
+Step 13前置 → HANDOFF_STEP13_PRE (company type, weights, peers, PE percentiles)
+     ↓
+Step 13-16 → HANDOFF_STEP13_16 (blended target, PE/DCF/EV targets, sanity gates, scenarios)
+     ↓        [valuation_engine.py: DCF + PE + EV/EBITDA + 5 anchors + TAM cap]
+Step 17 → Scenarios + Total Return + Conclusion
+     ↓
+Step 18 → Pipeline Validation Checkpoint (validate_pipeline.py)
+```
+
+### 防漂移机制
+每个Step都有：
+- **EXECUTION CONTRACT**: 精确定义输入/输出/禁止操作
+- **TOKEN-LEVEL FORMAT LOCK**: 输出前自检条件（全部YES才生成）
+- **ANTI-DRIFT RULES**: 数据可追溯性、TTM验证、缺失数据协议
 
 ---
 
-## 💰 成本管控
+## 工作流程（18步）
 
-### API 调用成本（仅首次分析）
-
-```
-【首次分析一只股票】
-📊 财务数据拉取
-  ├─ getIncomeStatement (15年年度)         $0.04
-  ├─ getBalanceSheet (15年年度)             $0.04
-  ├─ getCashFlowStatement (15年年度)        $0.04
-  ├─ getAnalystEstimates (10年)             $0.04
-  ├─ getFinancialMetrics (15年)             $0.02
-  ├─ getStockPriceSnapshot                  $0.01
-  └─ 历史K线数据 getStockPrices (20年)      $0.01
-                                        ≈ $0.20/只
-
-【后续分析同一只股票】
-✅ 零成本（使用本地缓存）
-
-【成本报价机制】
-每次API调用前，系统会列明：
-  📋 数据调用计划
-  ├─ getIncomeStatement AAPL → $0.04
-  ├─ getBalanceSheet AAPL → $0.04
-  └─ ... 合计 $0.20
-
-  请确认: OK / 修改 / 取消
-```
-
----
-
-## 🔄 工作流程（18步）
-
-### 【第0阶段】数据拉取 (并行)
+### 第0阶段：数据拉取 (并行)
 
 ```
-Step 0a: 拉取财务数据（IS, BS, CF）+ 股价 + Beta
-Step 0b: 拉取分析师共识（FY+1/2E）
-Step 0c: 拉取管理层指引 + 最近新闻 + 一次性项目信息
+Step 0a: 读取本地FMP Premium缓存（IS/BS/CF 30年 + 120Q）
+Step 0b: 读取分析师共识（analyst_estimates.json）
+Step 0c: 拉取earnings call transcript（roic.ai API, 免费最近2年）
+Step 0d: 拉取管理层指引 + 最近新闻
         ↓
-    【成本确认】$0.20左右（可选付费）
-        ↓
-    【本地缓存】数据存入 cache/ 目录
-        ↓
-    ✅ 所有数据已拉取确认表
+    【本地缓存】数据存入 cache/{TICKER}/ 目录
 ```
 
-### 【第1阶段】定性分析
+### 第1阶段：定性分析（3个串行Micro-Skill）
 
 ```
-Step 1: 公司类型申报 + 一句话定义
-Step 2: 业务结构分层
-Step 3: 护城河评分（5维度, Logic Gate强制推理）
-Step 4: 优缺点分析（3-Part Chain: Evidence→Peer→Transmission）
-        ↓
-    ✅ 定性分析完整性检查
+Step 1+2: 公司类型申报 + 营收结构 → HANDOFF_JSON
+Step 3:   护城河评分（5维度 × 0/1/2, Logic Gate强制推理）→ HANDOFF_JSON_B
+Step 4:   优缺点分析（3 Pros + 3 Cons, 3-Part Chain）→ PIPELINE_SUMMARY
 ```
 
-### 【第2阶段】三表财务解读
+### 第2阶段：三表财务解读（v10.0 — 各有HANDOFF）
 
 ```
-Step 5: Income Statement 解读 → 当前PE、毛利率趋势
-Step 5.5: 调整净利润 & GAAP/Non-GAAP PE换算比例推导 ⭐
-Step 6: Balance Sheet 解读 → 资产质量、杠杆、净现金
-Step 7: Cash Flow 解读 → FCF质量、CapEx强度
-Step 8: 三表交叉验证 + 财务结论
-        ↓
-    ✅ 三表逻辑自洽检查
+Step 5:  Income Statement 10yr → HANDOFF_STEP5
+         GM%, OM%, NM%, CAGR, PE百分位通道, G/NG ratio
+Step 6:  Balance Sheet 10yr → HANDOFF_STEP6
+         净负债, ROIC, 行业路由(industry_route), 杠杆深度分析
+Step 7:  Cash Flow 10yr → HANDOFF_STEP7 (v10.0)
+         OCF质量, FCF三定义(Standard/Strict/WC-Normalized),
+         FCF Yield估值锚, 资本分配, CAGR动量, 行业阈值表
+Step 8:  三表交叉验证 + 健康评分 → HANDOFF_STEP8 (v10.0, Method B)
+         8项勾稽检查, WC效率(DSO/DIO/DPO/CCC), 7-pillar健康评分,
+         Financial Health Class (ELITE/SOUND/FRAGILE/DISTRESSED)
 ```
 
-### 【第3阶段】数据预测（非线性）
+### 第3阶段：数据预测 + WACC（v10.0 — 双轨架构）
 
 ```
-Step 9: 营收预测（管理层指引 + 行业增速 + 共识）
-Step 10: 盈利能力预测（毛利率、净利率、税率等）
-Step 11: FCF预测（CapEx、SBC、工作资本变化）
-Step 12: 汇总预测表（历史3年 + 预测5年）
-Step 12b: 股本预测表（SBC稀释 + 回购减少）⭐
-Step 12.5: WACC计算（Beta、Rf、ERP、WACC）⭐
-        ↓
-    ✅ 预测数据完整性检查
+Step 9-12b: 5年结构化财务预测 (v10.0 DUAL-TRACK)
+  Layer 1: LLM填 Parameter Sheet（~10组参数 + 每年1句话理由）
+  Layer 2: Python forecast_engine.py 计算（20步公式链，零判断）
+  Layer 3: LLM Sanity Check（7项验证，FAIL则回退修改参数）
+  输出: TABLE 12 (主预测) + TABLE 12a (Bear/Bull压力测试) + TABLE 12b (股本滚动)
+  → HANDOFF_STEP9_12
+
+Step 12.5: WACC计算 (v10.0)
+  Python: Blume Beta + 机械ERP选择 + Ke/Kd/WACC + 敏感性矩阵
+  → HANDOFF_STEP12_5
 ```
 
-### 【第4阶段】估值模型（重头戏）🔥
+### 第4阶段：估值模型
 
 ```
-Step 13前置: 模型决策树（根据公司类型推荐2-3个模型）⭐
-Step 13: 多模型估值执行
-  ├─ 模型1（权重X%）：参数推导 → 逐年目标价
-  ├─ 模型2（权重Y%）：参数推导 → 逐年目标价
-  └─ 模型3（权重Z%）：参数推导 → 逐年目标价
-Step 14: 多模型对比 + 加权目标价
-Step 15: 五锚点验证（历史百分位/PEG/同行/DCF/市值）
-        ↓
-    ✅ 至少2个模型给出明确目标价 + 五锚点全部PASS
+Step 13前置: 公司类型→估值方法选择（2-3个模型+权重）
+Step 13-14:  多模型估值执行 + 加权目标价
+Step 15:     五锚点验证（历史百分位/PEG/同行/DCF/市值）
+Step 16:     估值通道可视化（1σ/2σ历史PE百分位）
 ```
 
-### 【第5阶段】风险和情景
+### 第5阶段：情景 + 验证
 
 ```
-Step 16: 估值通道可视化（1σ/2σ 历史PE百分位）⭐
-Step 17: 牛熊情景概率 + 情景股价
-Step 18: 最终推荐 + 风险提示 + 年化总回报预期
-        ↓
-    ✅ 完整分析报告已生成
+Step 17: 牛熊情景（增长率→PE百分位映射）+ 股息 + 总回报 + 结论
+Step 18: Pipeline Validation（validate_pipeline.py 37项跨步骤验证）
 ```
 
 ---
 
-## 📋 输出表格格式规范（必须遵守）
-
-### Step 5-8：三表财务解读（5-10年历史）
-
-#### Income Statement 完整表格（最少10项指标）
-```
-| 财年 | Revenue($M) | YoY% | COGS | Gross Profit | Gross Margin% | R&D | S&M | G&A | OpEx% | Operating Income | Operating Margin% | Net Income | Net Margin% | EPS | 5Yr Trend |
-|------|------------|------|------|-------------|----------------|-----|-----|-----|--------|----------------|-----------------|------------|-----------|-----|-----------|
-| FY-5 | [数据] | [%] | [数据] | [数据] | [%] | [数据] | [数据] | [数据] | [%] | [数据] | [%] | [数据] | [%] | [$] | ↑/→/↓ |
-| FY-4 | [数据] | [%] | [数据] | [数据] | [%] | [数据] | [数据] | [数据] | [%] | [数据] | [%] | [数据] | [%] | [$] | ↑/→/↓ |
-...
-| FY0 | [数据] | [%] | [数据] | [数据] | [%] | [数据] | [数据] | [数据] | [%] | [数据] | [%] | [数据] | [%] | [$] | ↑/→/↓ |
-```
-
-**必填项**：
-- ✓ Revenue + YoY% 趋势箭头
-- ✓ Gross Margin% + 趋势分析（毛利率是否在提升/下降）
-- ✓ Operating Expenses分解（R&D%、S&M%、G&A%）
-- ✓ Operating Margin% + 趋势
-- ✓ Net Income + Net Margin% + 趋势
-- ✓ 5Yr Trend 箭头（↑上升 / →稳定 / ↓下降）
-
-**格式说明**：
-- 一行一个财年，最少5-10年历史
-- 每个百分比项都要标注%符号
-- 趋势箭头要明确（↑↓→不能含糊）
-- 底部加"关键观察"文字总结（2-3行）
-
-#### Balance Sheet 完整表格（最少12项资产+负债+权益）
-```
-| 项目 | FY-4 | FY-3 | FY-2 | FY-1 | FY0 | 5Yr Trend | 占比% | 评估 |
-|------|------|------|------|------|-----|-----------|-------|------|
-| **Current Assets** | | | | | | | | |
-| Cash & Equivalents | [数据] | [数据] | [数据] | [数据] | [数据] | ↑/→/↓ | [%Equity] | 充足/不足 |
-| Accounts Receivable | [数据] | [数据] | [数据] | [数据] | [数据] | ↑/→/↓ | [%Revenue] | 收款趋势 |
-| Inventory | [数据] | [数据] | [数据] | [数据] | [数据] | ↑/→/↓ | [%COGS] | 库存状况 |
-| **Non-Current Assets** | | | | | | | | |
-| PPE (net) | [数据] | [数据] | [数据] | [数据] | [数据] | ↑/→/↓ | [%Assets] | 资本强度 |
-| Goodwill & Intangibles | [数据] | [数据] | [数据] | [数据] | [数据] | ↑/→/↓ | [%Equity] | M&A风险 |
-| **Current Liabilities** | | | | | | | | |
-| Accounts Payable | [数据] | [数据] | [数据] | [数据] | [数据] | ↑/→/↓ | [%COGS] | 支付期趋势 |
-| Short-term Debt | [数据] | [数据] | [数据] | [数据] | [数据] | ↑/→/↓ | [%Debt] | 到期压力 |
-| **Long-term Debt** | [数据] | [数据] | [数据] | [数据] | [数据] | ↑/→/↓ | [%Debt] | 融资成本 |
-| **Total Equity** | [数据] | [数据] | [数据] | [数据] | [数据] | ↑/→/↓ | 100% | 股东权益 |
-```
-
-**必填项**：
-- ✓ 现金 / 应收账款 / 存货（流动资产）
-- ✓ PPE / Goodwill & Intangibles（非流动资产）
-- ✓ 应付账款 / 短期债务（流动负债）
-- ✓ 长期债务 / 总权益（长期负债和权益）
-- ✓ 占比列（相对资产、收入、权益的百分比）
-- ✓ 5年趋势箭头和质性评估
-
-#### Cash Flow Statement 完整表格（最少10项）
-```
-| 项目 | FY-4 | FY-3 | FY-2 | FY-1 | FY0(TTM) | 5Yr Trend | % of Revenue | 评估 |
-|------|------|------|------|------|---------|-----------|-------------|------|
-| **Operating Activities** | | | | | | | | |
-| Net Income | [数据] | [数据] | [数据] | [数据] | [数据] | ↑/→/↓ | [%] | 盈利质量 |
-| Add: Depreciation & Amortization | [数据] | [数据] | [数据] | [数据] | [数据] | ↑/→/↓ | [%] | 资产老化程度 |
-| Add: Stock-Based Compensation | [数据] | [数据] | [数据] | [数据] | [数据] | ↑/→/↓ | [%] | 稀释程度 |
-| Changes in Working Capital | [数据] | [数据] | [数据] | [数据] | [数据] | ↑/→/↓ | [%] | 现金占用 |
-| **Operating Cash Flow** | [数据] | [数据] | [数据] | [数据] | [数据] | ↑/→/↓ | [%] | 现金生成 |
-| **Investing Activities** | | | | | | | | |
-| Capital Expenditures | [数据] | [数据] | [数据] | [数据] | [数据] | ↑/→/↓ | [%] | 资本投入强度 |
-| **Financing Activities** | | | | | | | | |
-| Dividends Paid | [数据] | [数据] | [数据] | [数据] | [数据] | ↑/→/↓ | [%] | 分红政策 |
-| Share Repurchases | [数据] | [数据] | [数据] | [数据] | [数据] | ↑/→/↓ | [%] | 回购强度 |
-| Debt Issuance/(Repayment) | [数据] | [数据] | [数据] | [数据] | [数据] | ↑/→/↓ | [%] | 融资/债务 |
-| **Free Cash Flow** (OCF - CapEx - SBC) | [数据] | [数据] | [数据] | [数据] | [数据] | ↑/→/↓ | [%] | FCF质量 |
-| **FCF / Net Income Ratio** | [%] | [%] | [%] | [%] | [%] | ↑/→/↓ | — | 现金转换质量 |
-```
-
-**必填项**：
-- ✓ 三大活动（Operating / Investing / Financing）
-- ✓ OCF拆解（NI + D&A + SBC + WC变化）
-- ✓ CapEx 和 SBC 单独列出
-- ✓ **严格FCF = OCF - CapEx - SBC**（非常关键！）
-- ✓ FCF/NI Ratio（现金质量指标）
-- ✓ 每项占营收百分比
-
----
-
-### Step 11-12：财务预测表（历史数据 | 预测数据对比）
-
-#### 格式：左侧历史、右侧预测，清晰分割
+## 文件结构
 
 ```
-| 财年 | Revenue($M) | YoY% | Gross Margin% | OpEx Rate | GAAP Net Margin% | GAAP EPS | FCF($M) | FCF Margin% | Note |
-|------|------------|------|---------------|-----------|-------------------|----------|---------|------------|------|
-| **【历史数据】** | | | | | | | | | |
-| FY-4 | [数据] | [%] | [%] | [%] | [%] | [$] | [数据] | [%] | 实际值 |
-| FY-3 | [数据] | [%] | [%] | [%] | [%] | [$] | [数据] | [%] | 实际值 |
-| FY-2 | [数据] | [%] | [%] | [%] | [%] | [$] | [数据] | [%] | 实际值 |
-| **【预测数据】** | | | | | | | | | |
-| FY+1E | [数据] | [%] | [%] | [%] | [%] | [$] | [数据] | [%] | 共识/指引 |
-| FY+2E | [数据] | [%] | [%] | [%] | [%] | [$] | [数据] | [%] | 共识/推导 |
-| FY+3E | [数据] | [%] | [%] | [%] | [%] | [$] | [数据] | [%] | 推导/⚠️ |
-| FY+4E | [数据] | [%] | [%] | [%] | [%] | [$] | [数据] | [%] | 推导/⚠️ |
-| FY+5E | [数据] | [%] | [%] | [%] | [%] | [$] | [数据] | [%] | 推导/⚠️ |
-```
-
-**必填列**：
-- ✓ Revenue + YoY% 增速
-- ✓ **Gross Margin%** （不能缺！）
-- ✓ OpEx Rate（R&D% + S&M% 分解）
-- ✓ **GAAP Net Margin%** （不能缺！）
-- ✓ GAAP EPS（实际每股收益）
-- ✓ **FCF($M)** （= OCF - CapEx - SBC，严格定义！）
-- ✓ FCF Margin%（FCF / Revenue）
-- ✓ Note 列（来源标注：共识/指引/推导/⚠️标记预测不确定性）
-
-**格式要点**：
-- 用"【历史数据】"和"【预测数据】"两个粗体标签分割
-- 百分比对齐，美元符号对齐
-- 预测部分FY+3E起加⚠️标记（表示高不确定性）
-- 缩进和对齐要整洁（可用等宽字体确保对齐）
-
----
-
-## 🚀 快速开始
-
-### 基础用法
-
-```
-@stock-valuation-pro-v8.0
-
-分析AAPL的估值
-```
-
-或者
-
-```
-@stock-valuation-pro-v8.0
-
-我想分析Apple Inc (AAPL)，给我完整的基本面估值分析
-```
-
-### 进阶选项
-
-```
-@stock-valuation-pro-v8.0
-
-分析NVDA
-- 快速模式：只做定性 + 主模型（Step 1-4 + Step 13）
-- 完整模式：走完全18步
-- 更新模式：用本地缓存数据，只更新最新股价和新闻
+stock-valuation-pro-v8.0/
+├── SKILL.md                              [本文件]
+├── config.json                           [用户配置 + API keys]
+├── forecast_engine.py                    [v10.0 Python预测引擎]
+├── valuation_engine.py                   [v10.0 Python估值引擎（DCF/PE/EV多模型）]
+├── validate_pipeline.py                  [Step 18: Pipeline验证（37项跨步骤数据一致性检查）]
+├── fetch_transcript_roic.py              [roic.ai transcript抓取（8季度, 限速5s+退避重试）]
+├── clean_transcripts.py                 [transcript结构化清洗（角色识别+数字提取+指引提取）]
+│
+├── executors/                            [分析执行指南]
+│   ├── execution-protocol.md            [★ 执行流程总控 — 分批策略+HANDOFF落盘+报告生成规则]
+│   ├── ttm-display-rules.md             [★ 三表时效性标准 — IS/CF用LTM, BS用最新季度]
+│   ├── step-0-data-prep.md              [数据拉取+TTM手动计算]
+│   ├── steps-1-4-pipeline-orchestrator.md [Pipeline调度主控]
+│   ├── step-1-2-micro-skill-A.md        [Step 1+2: 公司定义+营收结构]
+│   ├── step-3-micro-skill-B.md          [Step 3: 护城河5维度+Logic Gate]
+│   ├── step-4-micro-skill-C.md          [Step 4: Pros/Cons 3-Part Chain]
+│   ├── step-5-income-statement.md       [利润表10yr → HANDOFF_STEP5]
+│   ├── step-6-balance-sheet.md          [资产负债表10yr → HANDOFF_STEP6]
+│   ├── step-7-cash-flow.md              [现金流v10.0 → HANDOFF_STEP7]
+│   ├── step-8-cross-check.md            [三表验证v10.0 → HANDOFF_STEP8]
+│   ├── step-9-12b-forecast.md           [5年预测v10.0 双轨 → HANDOFF_STEP9_12]
+│   ├── step-12-5-wacc.md                [WACC v10.0 → HANDOFF_STEP12_5]
+│   ├── step-13-前置-company-type.md      [公司类型v10.0 → HANDOFF_STEP13_PRE]
+│   ├── step-13-16-valuation.md          [多模型估值v10.0 双轨 → HANDOFF_STEP13_16]
+│   ├── step-17-18-scenarios.md          [Step17情景+结论 / Step18 Pipeline验证]
+│   └── pe-valuation-framework.md        [PE估值权威参考 — 跨步骤]
+│
+├── scripts/
+│   ├── calculator.py                    [辅助计算模块]
+│   ├── fetch_financial_data.py          [FMP本地缓存读取]
+│   ├── import_fmp_package.py            [FMP数据包导入工具]
+│   ├── news_scraper.py                  [新闻搜索+时效性判断]
+│   ├── generate_report.py              [HTML报告生成（中文）]
+│   ├── generate_valuation_chart.py      [可视化图表]
+│   ├── validate_analysis.py            [分析报告验证器]
+│   ├── main.py                          [主程序入口]
+│   ├── fetch_news_rss.py               [RSS新闻抓取 — skeleton]
+│   ├── fetch_sec_13f.py                [SEC EDGAR 13F — skeleton]
+│   ├── fetch_macro.py                  [FRED宏观数据 — skeleton]
+│   └── fetch_insider.py                [OpenInsider内部人交易 — skeleton]
+│
+├── cache/                               [本地数据缓存]
+│   ├── {TICKER}/                        [每只股票独立目录]
+│   │   ├── _index.json                  [文件索引]
+│   │   ├── income_statement_annual.json
+│   │   ├── balance_sheet_annual.json
+│   │   ├── cash_flow_annual.json
+│   │   ├── key_metrics_annual.json
+│   │   ├── analyst_estimates.json
+│   │   ├── earnings_call_transcripts.json  [roic.ai, 最近8季度原文]
+│   │   ├── earnings_call_latest.json       [最新一期原文]
+│   │   ├── earnings_call_cleaned.json      [结构化清洗（全文+数字+指引+Q&A）]
+│   │   ├── earnings_call_summary.json      [摘要版（无全文，供LLM快速摄入）]
+│   │   ├── {ticker}_forecast_params.json      [forecast_engine输入]
+│   │   ├── {ticker}_forecast_params_forecast_output.json [预测引擎输出]
+│   │   ├── {ticker}_valuation_params.json     [valuation_engine输入]
+│   │   ├── {ticker}_valuation_params_valuation_output.json [估值引擎输出]
+│   │   ├── ...                          [FMP Premium完整数据]
+│   │   ├── {TICKER}_step1-6_report.html [Steps 1-6 HTML报告]
+│   │   └── {TICKER}_step1-8_report.html [Steps 1-8 HTML报告]
+│   └── moat_benchmark.json              [护城河评分基准锚]
+│
+└── assets/
+    └── valuation_chart_template.html
 ```
 
 ---
 
-## 📊 输出示例
+## 核心模块
 
-分析完成后，你会得到：
+### forecast_engine.py（v10.0 新增）
+Python计算引擎，双轨架构的计算层。
+- `run_forecast(params)` — 主入口，输入Parameter Sheet，输出base/bear/bull三套预测
+- `_compute_scenario()` — 5年滚动计算（Revenue→GP→EBIT→NI→OCF→FCF→Shares→EPS）
+- `calculate_wacc(wacc_params)` — WACC计算 + 敏感性矩阵
+- `_run_sanity_checks()` — 7项自动验证
+- `format_master_table()` / `format_share_rollforward()` / `format_stress_test()` — 格式化输出
+- CLI: `python forecast_engine.py cache/AAPL/aapl_forecast_params.json`
 
+### valuation_engine.py（v10.0 新增）
+Python估值引擎，双轨架构的估值计算层。
+- `run_valuation(params, forecast)` — 主入口，输入估值参数+预测输出，输出完整估值
+- `calculate_pe_targets()` — 逐年PE目标价（双轨GAAP/Non-GAAP验证）
+- `calculate_dcf()` — 两阶段DCF（5年显式+Gordon终值）
+- `calculate_ev_ebitda()` — EV/EBITDA近期+终期估值
+- `blend_models()` — 公司类型→权重映射→加权目标价
+- `run_sanity_gates()` — 5锚点+TAM市值硬门+双轨PE审计
+- `calculate_scenarios()` — Bull/Base/Bear 5年目标价+年化回报（增长率→PE百分位映射）
+- `calculate_growth_rate_safely()` — 低基数畸变保护
+- CLI: `python valuation_engine.py cache/AAPL/aapl_valuation_params.json cache/AAPL/aapl_forecast_params_forecast_output.json`
+
+### 预测变量分级
 ```
-【AAPL 股票估值分析 - 2026年6月】
-
-1️⃣ 定性概览
-   公司类型：标准盈利科技企业
-   护城河评分：8.5/10（品牌+网络效应+成本优势）
-
-2️⃣ 财务健康评分：9/10
-   └─ FCF质量优秀，无财务风险
-
-3️⃣ 5年预测概览
-   └─ FY+5E 营收预测：$410B (+6% CAGR)
-   └─ FY+5E 调整EPS：$7.20
-
-4️⃣ 估值结果
-   🎯 目标价（加权）：$245（基准情景）
-   ├─ PE模型：$240（权重40%）
-   ├─ FCF模型：$248（权重40%）
-   └─ EV/Revenue：$250（权重20%）
-
-5️⃣ 估值通道 📊
-   [图表] 当前股价 ($230) 在历史P33百分位
-   │ +2σ PE ($280)
-   │
-   │ +1σ PE ($260)
-   │  │
-   │  ├─ 当前股价 ($230) ← 你在这里
-   │  │
-   │ -1σ PE ($210)
-   │ -2σ PE ($180)
-
-6️⃣ 情景分析
-   🐂 牛市（25%）：$280，+22% 年化回报
-   📊 基准（50%）：$245，+7% 年化回报
-   🐻 熊市（25%）：$200，-13% 年化回报
-   └─ 加权预期年化回报：+5.8% + 股息0.4% = +6.2%
-
-7️⃣ 风险因素
-   ⚠️ 宏观经济衰退风险
-   ⚠️ 中国市场增速放缓
-   ✅ 优势：现金储备充足，可支撑回购
+A级（直接建模）: Revenue, GM%, Tax Rate, SBC%, D&A
+B级（LLM方向）: R&D%, SGA%, CapEx%, Buyback%
+C级（比率绕过）: WC changes → 不预测，用OCF/NI ratio代替
 ```
+
+### fetch_transcript_roic.py（v10.0 新增）
+Earnings call transcript 双源抓取。
+- Priority 1: roic.ai API（免费tier, 最近~2年8季度）
+- Priority 2: Fallback（TODO: Motley Fool HTML parser）
+- API key存在 `config.json` → `api_keys.roic_ai`
+- 限速: 5s请求间隔 + 429指数退避重试（3s→6s→12s, 最多3次）
+- 输出: `cache/{TICKER}/earnings_call_transcripts.json` + `earnings_call_latest.json`
+- CLI: `python fetch_transcript_roic.py AAPL --count 8`
+
+### clean_transcripts.py（v10.0 新增）
+Transcript 结构化清洗（纯Python，无AI）。
+- `build_role_map_from_intro()` — 解析IR开场白，映射姓名→角色（CEO/CFO/IR）
+- `identify_speakers()` — 正则提取说话人轮次，支持姓名变体（Tim/Timothy D. Cook）
+- `split_into_segments()` — prepared remarks vs Q&A 分割（跳过intro误匹配）
+- `extract_financial_numbers()` — 提取$金额、百分比、EPS
+- `extract_guidance_sentences()` — 提取前瞻性指引（含数字的句子）
+- `extract_qa_topics()` — 提取分析师问题主题
+- 输出: `earnings_call_cleaned.json`（全文+结构化）+ `earnings_call_summary.json`（摘要）
+- CLI: `python clean_transcripts.py AAPL --quarters 8`
+
+### 其他模块
+- **`fetch_financial_data.py`**：读取本地FMP Premium缓存（30年数据），MCP API仅作fallback
+- **`import_fmp_package.py`**：将FMP数据包批量导入到 `cache/{TICKER}/`
+- **`generate_report.py`**：生成自包含HTML报告（暗色主题，中文标签+英文金融术语）
+- **`validate_analysis.py`**：分析验证器 — 扫描markdown报告，检查规则，输出评分
 
 ---
 
-## ⚙️ 配置文件
+## 配置文件
 
-### `config.json`（用户定制）
+### `config.json`
 
 ```json
 {
-  "cache_list": ["AAPL", "MSFT", "NVDA", "TSLA"],
+  "api_keys": {
+    "roic_ai": "your_roic_ai_api_key"
+  },
+  "cache_list": ["AAPL", "MSFT", "NVDA", "TSLA", "AMZN"],
   "cache_max_age_days": 7,
   "news_lookback_days": 30,
   "default_forecast_years": 5,
@@ -361,128 +288,7 @@ Step 18: 最终推荐 + 风险提示 + 年化总回报预期
 
 ---
 
-## 🔧 技术细节
-
-### 文件结构
-
-```
-stock-valuation-pro-v8.0/
-├── SKILL.md                              [本文件]
-├── config.json                           [用户配置]
-│
-├── executors/                            [分析执行指南]
-│   ├── step-0-data-prep.md              [数据拉取+TTM手动计算]
-│   ├── steps-1-4-pipeline-orchestrator.md [Pipeline调度主控 v9.0]
-│   ├── step-1-2-micro-skill-A.md        [Step 1+2: 公司定义+营收结构]
-│   ├── step-3-micro-skill-B.md          [Step 3: 护城河5维度+Logic Gate]
-│   ├── step-4-micro-skill-C.md          [Step 4: Pros/Cons 3-Part Chain]
-│   ├── step-5-income-statement.md       [利润表+PE推导+百分位通道]
-│   ├── step-6-balance-sheet.md          [资产负债表+比率]
-│   ├── step-7-cash-flow.md              [现金流+严格FCF]
-│   ├── step-8-cross-check.md            [三表交叉验证+健康评分]
-│   ├── step-9-12b-forecast.md           [5年预测+置信度标注]
-│   ├── step-12-5-wacc.md                [WACC计算]
-│   ├── step-13-前置-company-type.md      [公司类型+估值方法选择]
-│   ├── step-13-16-valuation.md          [多模型估值+五锚点验证]
-│   ├── step-17-18-scenarios.md          [情景分析+最终推荐]
-│   └── pe-valuation-framework.md        [PE估值权威参考 — 跨步骤]
-│
-├── scripts/
-│   ├── calculator.py                    [核心计算模块]
-│   ├── fetch_financial_data.py          [FMP本地缓存读取]
-│   ├── import_fmp_package.py            [FMP数据包导入工具]
-│   ├── news_scraper.py                  [新闻搜索+时效性判断]
-│   ├── generate_report.py              [HTML报告生成（中文）]
-│   ├── generate_valuation_chart.py      [可视化图表]
-│   ├── validate_analysis.py            [分析报告验证器 v9.0]
-│   └── main.py                          [主程序入口]
-│
-├── cache/                               [本地数据缓存]
-│   ├── {TICKER}/                        [每只股票独立目录]
-│   │   ├── _index.json                  [文件索引]
-│   │   ├── income_statement_annual.json
-│   │   ├── balance_sheet_annual.json
-│   │   ├── cash_flow_annual.json
-│   │   ├── key_metrics_annual.json
-│   │   ├── analyst_estimates.json
-│   │   ├── ...                          [FMP Premium完整数据]
-│   │   ├── {TICKER}_full_analysis_step0-18.md   [分析报告]
-│   │   └── {TICKER}_full_analysis.html          [HTML报告]
-│   └── moat_benchmark.json              [护城河评分基准锚]
-│
-└── assets/
-    └── valuation_chart_template.html
-```
-
-### 核心模块
-
-- **`fetch_financial_data.py`**：读取本地FMP Premium缓存（30年数据），MCP API仅作fallback
-- **`import_fmp_package.py`**：将FMP数据包批量导入到 `cache/{TICKER}/`
-- **`generate_report.py`**：生成自包含HTML报告（暗色主题，中文标签+英文金融术语）
-- **`validate_analysis.py`**：**分析验证器** — 扫描markdown报告，检查27项规则（PE框架+Pipeline+通用规则），输出评分
-- **`calculator.py`**：所有财务计算（PE、FCF、EPS、WACC等）
-- **`news_scraper.py`**：新闻搜索、时效性判断、内容过滤
-
-### Steps 1-4 Micro-Skill Pipeline（v9.0 新增）
-
-v8.0的单文件 `step-1-4-qualitative.md` 已拆分为3个串行Micro-Skill，解决Token过载导致的格式降级问题：
-- **Micro-A** (Step 1+2): 3个数据文件 → 公司定义 + 营收结构表 → HANDOFF_JSON
-- **Micro-B** (Step 3): 2个数据文件 + HANDOFF_JSON → 5维度护城河 + Logic Gate → HANDOFF_JSON_B
-- **Micro-C** (Step 4): 2个数据文件 + 两个HANDOFF → 3 Pros + 3 Cons (3-Part Chain) → PIPELINE_SUMMARY
-
-关键机制：
-- **TOKEN-LEVEL FORMAT LOCK**: 每个Micro-Skill输出前自检格式合规性
-- **Logic Gate**: 护城河每个维度强制4步推理（数据→为何非2→为何非0→结论）
-- **3-Part Chain**: 每个Pro/Con必须包含 Evidence → Peer Comparison → Financial Transmission
-- **HANDOFF_JSON**: 结构化上下文在Micro之间传递，防止信息丢失
-
-### PE估值框架（v9.0 新增）
-
-`executors/pe-valuation-framework.md` 是跨步骤的PE估值权威参考，被以下step引用：
-- Step 5c → SECTION 1-3（历史PE百分位、GAAP/Non-GAAP换算比率、当前公允价值）
-- Step 9-12b → SECTION 4（EPS预测置信度、双系统并行）
-- Step 13a → SECTION 5-6（逐年动态PE、五锚点验证）
-- Step 15 → SECTION 6（五锚点替代旧sanity check）
-- Step 17 → SECTION 5（情景PE推导）
-
-**验证器使用**：分析完成后运行 `python scripts/validate_analysis.py cache/{TICKER}/{TICKER}_full_analysis_step0-18.md`，检查所有必需元素是否存在。
-
----
-
-## 📝 使用建议
-
-### 首次使用
-
-1. 配置 `config.json`，添加你关注的股票清单
-2. 第一次分析 AAPL：系统会拉取完整数据（$0.20）+ 本地缓存
-3. 后续分析 AAPL：零成本，秒级加载
-
-### 日常分析
-
-```
-每周分析2-3只新股票：
-  Day 1: 分析股票A（首次，$0.20）→ 分析股票B（首次，$0.20）
-  Day 2-7: 分析股票A/B 的跟踪更新（$0，用本地数据）
-
-周成本：约 $0.40-0.60（取决于新股票数量）
-```
-
-### 数据更新策略
-
-```
-【自动更新规则】
-- 股价：每次分析自动获取最新收盘价
-- 新闻：每次分析自动搜索最近30天新闻
-- 财报：新季报发布时手动触发更新
-- 分析师共识：每季度末手动更新
-
-【手动刷新】
-python scripts/fetch-financial-data.py --refresh AAPL
-```
-
----
-
-## ✅ 数据来源透明表
+## 数据来源
 
 | 数据项 | 来源 | 成本 | 时效性 |
 |--------|------|------|--------|
@@ -492,41 +298,61 @@ python scripts/fetch-financial-data.py --refresh AAPL
 | 分析师评级（月度共识） | FMP Premium 本地缓存 | 同上 | 月度 |
 | 股价历史 | FMP Premium 本地缓存 / MCP API | $0.01 | 日线 |
 | 营收分部（产品+地区） | FMP Premium 本地缓存 | 同上 | 年度 |
+| **Earnings Call Transcript** | **roic.ai API (免费)** | **免费** | **最近2年** |
 | 管理层指引 | Web Search | 免费 | 财报电话会 |
 | 行业新闻 | Web Search | 免费 | 实时 |
 | 10yr UST / 利率 | MCP API / Web | 免费 | 实时 |
 
 ---
 
-## 🛑 常见问题
+## PE估值框架
 
-**Q: 为什么第一次分析需要付费？**
-A: 需要从API拉取完整的历史数据（20年K线、15年财报等）建立基准。之后都是用本地缓存，零成本。
+`executors/pe-valuation-framework.md` 是跨步骤的PE估值权威参考：
+- Step 5 → SECTION 1-3（历史PE百分位、GAAP/Non-GAAP换算比率、当前公允价值）
+- Step 9-12b → SECTION 4（EPS预测置信度、双系统并行）
+- Step 13a → SECTION 5-6（逐年动态PE、五锚点验证）
+- Step 15 → SECTION 6（五锚点替代旧sanity check）
+- Step 17 → SECTION 5（情景PE推导）
 
-**Q: 能否离线使用？**
-A: 可以。一旦数据缓存到本地，可以离线分析任何已缓存的股票。
-
-**Q: 预测数据准确吗？**
-A: 预测基于历史趋势 + 管理层指引 + 分析师共识，准确度取决于：
-- 公司所在行业的可预测性（稳定行业 > 高变化行业）
-- 历史数据的代表性（无重大结构性变化最佳）
-- 管理层指引的准确性
-
-**Q: 怎么判断当前股价是被低估还是高估？**
-A: 看Step 16的估值通道图：
-- 当前股价在-2σ 至 -1σ → 明显被低估（历史低位）
-- 当前股价在-1σ 至 +1σ → 合理估值
-- 当前股价在+1σ 至 +2σ → 相对高估（历史高位）
+**10条死亡禁止规则**: 永不混用GAAP PE × Non-GAAP EPS，永不单一PE应用所有年份，等。
 
 ---
 
-## 🚀 开始分析
+## 快速开始
 
-准备好了吗？告诉我一个股票代码，我来帮你完整分析！
+> **★ 必读: `executors/execution-protocol.md`** — 分批执行策略 + HANDOFF落盘 + 报告生成规则
+> **★ 必读: `executors/ttm-display-rules.md`** — IS/CF用LTM, BS用最新季度快照
 
-示例触发词：
-- "分析AAPL"
-- "估值MSFT，我想做深度分析"
-- "快速看一下NVDA的估值"
-- "跟踪TESLA，与上次预测对比"
+### 完整模式（推荐，5-6轮对话）
 
+```
+第1轮: "@stock-valuation-pro-v8.0 分析AAPL，Step 0 + Steps 1-4"
+第2轮: "继续 Step 5 + Step 6"
+第3轮: "继续 Step 7 + Step 8"
+第4轮: "继续 Step 9-12b + Step 12.5"
+第5轮: "继续 Step 13-16 + Step 17"
+第6轮: "Step 18 验证 + 生成报告"
+```
+
+每轮执行后：
+- 保存 `handoff_stepN.json` (结构化数据，供下游Step消费)
+- 保存 `stepN_full_output.md` (完整文本，供报告排版)
+- 告知用户已保存哪些文件
+
+报告生成 = 读取所有 handoff + full_output 文件 → 组装 HTML → 不做新分析
+
+### 快速模式（3轮）
+
+```
+第1轮: "分析AAPL，快速模式 Step 0-4"
+第2轮: "继续 Step 5-8 (合并)"
+第3轮: "继续 Step 9-18 + 生成报告"
+```
+
+### 关键规则
+
+- **每Step完整对照executor执行** — 不跳过子步骤
+- **HANDOFF必须落盘** — 不依赖context记忆传递数据
+- **报告从文件生成** — 不从记忆排版，从handoff+full_output组装
+- **IS/CF最后一列=LTM** — 不用最新完整财年，用最近4Q加总
+- **禁止一次性执行全18步+报告** — 必然压缩 = 必然丢失

@@ -1,7 +1,8 @@
 # MICRO-SKILL B — Moat Assessment Matrix
 # Pipeline Position: 2 of 3
 # Covers: Step 3 ONLY
-# Version: v9.0
+# Version: v10.0 (20-point scale per dimension, total /100)
+# Framework Reference: executors/moat-scoring-framework.md
 
 ---
 
@@ -22,8 +23,8 @@ FORBIDDEN INPUTS THIS CALL:
 OUTPUT CONTRACT:
   → This call produces EXACTLY: 1 moat matrix table (5 dimensions + total row).
   → ZERO progress bars, visual meters, emoji score displays, or HTML elements.
-  → Every score MUST be preceded by the Logic Gate (Why NOT higher / Why NOT lower).
-  → Score without Logic Gate = INVALID OUTPUT. Regenerate.
+  → Every score MUST be preceded by the 3-Step Scoring Process (Anchor → Adjust → Validate).
+  → Score without completed scoring process = INVALID OUTPUT. Regenerate.
   → Final output must include HANDOFF_JSON_B block.
 
 ---
@@ -32,11 +33,12 @@ OUTPUT CONTRACT:
 
 BEFORE generating any output, confirm internally:
   LOCK-B1: Am I about to draw a progress bar or visual meter? → HARD STOP. Forbidden.
-  LOCK-B2: Did I run the Logic Gate BEFORE assigning each score? → If NO, run it first.
-  LOCK-B3: Does every score have both "Why NOT 2" and "Why NOT 0" fields populated? → Required.
+  LOCK-B2: Did I complete the 3-Step Scoring Process BEFORE assigning each score? → If NO, run it first.
+  LOCK-B3: Does every score have both "Why NOT Higher" and "Why NOT Lower" fields populated? → Required.
   LOCK-B4: Am I using a generic qualifier (e.g., "strong brand", "facing headwinds")
            without an exact metric from key_metrics_annual.json? → REJECTED. Replace with data.
   LOCK-B5: Is my output a single Markdown table? → YES required. No prose substitution.
+  LOCK-B6: Did I cite an anchor company for each dimension? → Required.
 
 TEMPERATURE INSTRUCTION:
   Execute this step at maximum analytical rigor.
@@ -45,90 +47,99 @@ TEMPERATURE INSTRUCTION:
 
 ---
 
-## STEP 3: MOAT ASSESSMENT MATRIX
+## SCORING SYSTEM: /20 PER DIMENSION, TOTAL /100
 
-### Scoring Scale (0 / 1 / 2) — Definitions
+> IMPORTANT: Full scoring criteria, anchor tables, and examples are in:
+> `executors/moat-scoring-framework.md`
+> You MUST reference that file's anchor tables when assigning scores.
 
-| Score | Label | Criteria |
-| :---: | :--- | :--- |
-| 2 | Strong Moat | Margins OR market share have been completely insulated from peer entry over 3-year trailing period. Must cite specific metric proving insulation. |
-| 1 | Moderate Moat | BOTH sides must be argued: what limits it from 2, AND what protects it from 0. Cite one metric for each side. |
-| 0 | No Moat | Free entry, commoditized unit economics, or documented rapid market share loss. |
+### Score Bands (per dimension)
 
-### The 5 Moat Dimensions — Scoring Criteria
+| Band | Score Range | Definition |
+|:---|:---:|:---|
+| NO MOAT | 0-5 | No barrier, free entry, commoditized |
+| MODERATE | 6-12 | Friction exists but surmountable (capital/time/learning curve) |
+| STRONG | 13-17 | Significant barrier, 3+ years or >$1B to replicate |
+| ELITE | 18-20 | Nearly insurmountable, only 1-3 companies globally |
 
-**Dimension 1: Switching Cost**
-  Score 2 requires: Major technical/infrastructure re-architecture to migrate. Cite integration depth or migration cost data.
-  Score 1 requires: Contractual or operational friction exists but migration is financially feasible within 12 months.
-  Score 0: Free migration, zero integration dependency, no lock-in evidence.
-  Key metrics to check in key_metrics_annual.json: revenue_per_customer, churn_rate, contract_length
+### Total Score Classification
 
-**Dimension 2: Network Effect**
-  Score 2 requires: Direct, exponential cross-side network effects with documented user growth compounding value.
-  Score 1 requires: Indirect or ecosystem-based network effects (e.g., developer ecosystem, partner network).
-  Score 0: Linear value scale — adding one more user does not increase value for existing users.
-  Key metrics to check: DAU/MAU ratio, platform participant count trends, API call volume
-
-**Dimension 3: Cost Advantage**
-  Score 2 requires: Structural or proprietary asset-based cost advantage (exclusive supply contract, owned logistics, unique manufacturing process). NOT just scale.
-  Score 1 requires: Scale-driven volume discounts that peers could replicate with sufficient capital.
-  Score 0: Price taker in commoditized input markets, no structural cost differentiation.
-  Key metrics to check: gross_margin vs peers in moat_benchmark.json, COGS structure
-
-**Dimension 4: Intangible Assets**
-  Score 2 requires: Verifiable pricing premium vs direct peers (cite $ or % premium) OR critical patent lock-in with documented licensing revenue or exclusivity.
-  Score 1 requires: Recognized brand with moderate pricing power but measurable discount-driven volume dependence.
-  Score 0: No brand premium, no IP protection, fully price-competitive.
-  Key metrics to check: gross_margin premium vs benchmark, R&D as % of revenue, patent citations
-
-**Dimension 5: Scale Economy**
-  Score 2 requires: Gross margin >70% AND expanding over trailing 3 years, demonstrating structural scale superiority.
-  Score 1 requires: Gross margin 50-70% with fixed cost dilution occurring but ceiling visible.
-  Score 0: Flat or negative unit economics, gross margin <50% or declining.
-  Key metrics to check: gross_margin_pct (3-year trend from key_metrics_annual.json)
+| Total (/100) | Grade | Valuation Implication |
+|:---:|:---|:---|
+| 80-100 | ELITE MOAT | PE premium 30%+ vs industry median |
+| 60-79 | STRONG MOAT | PE premium 10-30% |
+| 40-59 | MODERATE MOAT | Valuation neutral, track industry |
+| 20-39 | WEAK MOAT | PE discount 10-20% |
+| 0-19 | NO MOAT | PE discount 20%+ or DCF-only |
 
 ---
 
-### MANDATORY LOGIC GATE — Run for EACH dimension before scoring
+## STEP 3: MOAT ASSESSMENT — 3-STEP SCORING PROCESS
 
-For EACH of the 5 dimensions, explicitly answer:
+For EACH of the 5 dimensions, execute:
 
-  GATE-1: What specific metric from key_metrics_annual.json OR moat_benchmark.json
-          supports awarding a score above 0?
-          → [cite exact field name and value]
+### STEP 1: Determine Base Band
 
-  GATE-2: Why is this NOT a 2 (Strong)?
-          → [cite specific limitation, competitive threat, or missing criterion]
+Using the anchor table in `moat-scoring-framework.md`, identify which band (NO/MODERATE/STRONG/ELITE) the company falls into. Cite the closest anchor company.
 
-  GATE-3: Why is this NOT a 0 (None)?
-          → [cite specific baseline protection metric]
+### STEP 2: Position Within Band
 
-  GATE-4: Therefore, the score is: [0 / 1 / 2]
+Compare against the anchor companies above and below in the table. Pick the base score.
 
-Do NOT assign a score before completing all 4 gates.
-Do NOT skip gates for any dimension.
+### STEP 3: Apply Modifiers (±1-2, cannot cross band boundary)
+
+| Modifier | +1 | +2 | -1 | -2 |
+|:---|:---|:---|:---|:---|
+| **Trend (3yr)** | Core metric improving 100-300bps | Improving >300bps | Declining 100-300bps | Declining >300bps |
+| **Evidence Strength** | Direct quantified data | Multi-source cross-verified | Indirect inference only | No quantifiable evidence |
+| **Durability** | Self-reinforcing (flywheel) | Exponentially growing | Capital can erode in 3-5yr | Currently being eroded |
+
+Final score = Base ± Modifiers (capped at band boundary)
+
+---
+
+### The 5 Moat Dimensions
+
+**Dimension 1: Switching Cost** — How much does it cost customers to leave?
+  Key metrics: NRR, churn rate, contract length, migration complexity, replacement cycle
+  Anchor reference: SAP(20) > Oracle(18) > MSFT O365(16) > AAPL(14) > Salesforce(12) > Slack(10) > Spotify(8)
+
+**Dimension 2: Network Effect** — Does each new user make the product more valuable for existing users?
+  Key metrics: DAU/MAU, platform participants (both sides), user growth acceleration, cold-start barrier
+  Anchor reference: Visa(20) > Google(18) > App Store(16) > Meta(14) > YouTube(12) > AAPL Dev Eco(10) > Netflix(8)
+
+**Dimension 3: Cost Advantage** — Can you produce at lower cost than competitors?
+  Key metrics: GM vs peers, proprietary process/resource, utilization rate, vertical integration savings
+  Anchor reference: Aramco(20) > TSMC(18) > Amazon Logistics(16) > AAPL Silicon(14) > Toyota(12) > Samsung(10)
+
+**Dimension 4: Intangible Assets** — Do brand/IP/licenses create verified pricing power?
+  Key metrics: ASP premium vs peers, brand loyalty %, patent revenue, regulatory barriers
+  Anchor reference: Moody's(20) > Hermes(18) > AAPL(16) > Qualcomm(14) > Nike(12) > Intel(10)
+
+**Dimension 5: Scale Economy** — Does scale translate into improving unit economics?
+  Key metrics: GM level + trend, ROIC, R&D/Rev efficiency, incremental margin, Rev/Employee
+  Anchor reference: Visa(20) > Google(18) > Adobe(16) > AVGO(14) > AAPL(12) > Intel(10)
 
 ---
 
 ### OUTPUT TABLE — STEP 3
 
-| Moat Dimension | Score (/2) | Key Metric (from data) | Why NOT 2 | Why NOT 0 | 3-Yr Trend |
-| :--- | :---: | :--- | :--- | :--- | :--- |
-| **Switching Cost** | /2 | [metric: value] | [specific limitation] | [specific protection] | Strengthening / Stable / Weakening |
-| **Network Effect** | /2 | [metric: value] | [specific limitation] | [specific protection] | Strengthening / Stable / Weakening |
-| **Cost Advantage** | /2 | [metric: value] | [specific limitation] | [specific protection] | Strengthening / Stable / Weakening |
-| **Intangible Assets** | /2 | [metric: value] | [specific limitation] | [specific protection] | Strengthening / Stable / Weakening |
-| **Scale Economy** | /2 | [metric: value] | [specific limitation] | [specific protection] | Strengthening / Stable / Weakening |
-| **TOTAL** | **/10** | **Benchmark avg: [X]/10** | **Competitive insulation: [High/Med/Low]** | **vs peer median: [+X pts]** | **Overall: [Trend]** |
+| Moat Dimension | Score (/20) | Band | Key Metric (from data) | Why NOT Higher | Why NOT Lower | 3-Yr Trend | Anchor Comparison |
+| :--- | :---: | :--- | :--- | :--- | :--- | :--- | :--- |
+| **Switching Cost** | /20 | [band] | [metric: value] | [specific cap] | [specific floor] | [trend] | vs [Anchor] |
+| **Network Effect** | /20 | [band] | [metric: value] | [specific cap] | [specific floor] | [trend] | vs [Anchor] |
+| **Cost Advantage** | /20 | [band] | [metric: value] | [specific cap] | [specific floor] | [trend] | vs [Anchor] |
+| **Intangible Assets** | /20 | [band] | [metric: value] | [specific cap] | [specific floor] | [trend] | vs [Anchor] |
+| **Scale Economy** | /20 | [band] | [metric: value] | [specific cap] | [specific floor] | [trend] | vs [Anchor] |
+| **TOTAL** | **/100** | **[Grade]** | — | — | — | **Overall** | — |
 
 ### Peer Benchmark Comparison
-Source: moat_benchmark.json
 
-| Company | Total Moat Score (/10) | Strongest Dimension | Weakest Dimension |
+| Company | Total Score (/100) | Strongest Dimension | Weakest Dimension |
 | :--- | :---: | :--- | :--- |
-| {TICKER} (subject) | [X]/10 | [Dimension] | [Dimension] |
-| [Peer 1] | [X]/10 | [Dimension] | [Dimension] |
-| [Peer 2] | [X]/10 | [Dimension] | [Dimension] |
+| {TICKER} (subject) | [X]/100 | [Dimension: X/20] | [Dimension: X/20] |
+| [Benchmark 1] | [X]/100 | [Dimension] | [Dimension] |
+| [Benchmark 2] | [X]/100 | [Dimension] | [Dimension] |
 
 ---
 
@@ -137,29 +148,32 @@ Source: moat_benchmark.json
 ---
 [MICRO-B COMPLETE]
 Files consumed: key_metrics_annual.json | moat_benchmark.json | Micro-A HANDOFF_JSON
-Logic Gates executed: [5/5] dimensions
+Scoring process executed: [5/5] dimensions, each with 3-Step Process
 
 HANDOFF_JSON_B:
 {
   "ticker": "{TICKER}",
   "moat_total_score": [X],
+  "moat_grade": "[ELITE/STRONG/MODERATE/WEAK/NONE]",
   "moat_breakdown": {
-    "switching_cost": [0/1/2],
-    "network_effect": [0/1/2],
-    "cost_advantage": [0/1/2],
-    "intangible_assets": [0/1/2],
-    "scale_economy": [0/1/2]
+    "switching_cost": [0-20],
+    "network_effect": [0-20],
+    "cost_advantage": [0-20],
+    "intangible_assets": [0-20],
+    "scale_economy": [0-20]
   },
   "moat_vs_peer_median": "[+X pts above / -X pts below]",
-  "strongest_dimension": "[Dimension]",
-  "weakest_dimension": "[Dimension]",
+  "strongest_dimension": "[Dimension: X/20]",
+  "weakest_dimension": "[Dimension: X/20]",
   "overall_moat_trend": "[Strengthening/Stable/Weakening]",
+  "valuation_implication": "[PE premium/discount X% vs industry]",
   "gross_margin_ttm": [X.X],
   "key_metrics_snapshot": {
     "revenue_growth_3yr_cagr": [X.X],
     "gross_margin_pct": [X.X],
     "operating_margin_pct": [X.X],
-    "fcf_margin_pct": [X.X]
+    "fcf_margin_pct": [X.X],
+    "roic_pct": [X.X]
   }
 }
 

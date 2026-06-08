@@ -1,0 +1,561 @@
+{
+  "ticker": "AAPL",
+  "valuation_date": "2026-06-08",
+  "current_price": 300.0,
+  "company_type": 4,
+  "company_type_name": "Consumer/Defensive",
+  "interest_rate_10yr_ust": 4.3,
+  "pe_model": {
+    "per_year": {
+      "FY+1E": {
+        "gaap_eps": 9.01,
+        "nongaap_eps": 10.03,
+        "target_pe_nongaap": 28.0,
+        "implied_pe_gaap": 28.0,
+        "nongaap_target": 280.84,
+        "gaap_target": 252.28,
+        "divergence_pct": 10.2,
+        "pv_factor": 0.9131,
+        "pv_target": 256.43,
+        "vs_current_pct": -6.4,
+        "forecast_gng_ratio": 0.898
+      },
+      "FY+2E": {
+        "gaap_eps": 10.08,
+        "nongaap_eps": 11.24,
+        "target_pe_nongaap": 27.5,
+        "implied_pe_gaap": 27.5,
+        "nongaap_target": 309.1,
+        "gaap_target": 277.2,
+        "divergence_pct": 10.3,
+        "pv_factor": 0.8337,
+        "pv_target": 257.7,
+        "vs_current_pct": 3.0,
+        "forecast_gng_ratio": 0.897
+      },
+      "FY+3E": {
+        "gaap_eps": 11.17,
+        "nongaap_eps": 12.44,
+        "target_pe_nongaap": 27.0,
+        "implied_pe_gaap": 27.0,
+        "nongaap_target": 335.88,
+        "gaap_target": 301.59,
+        "divergence_pct": 10.2,
+        "pv_factor": 0.7612,
+        "pv_target": 255.68,
+        "vs_current_pct": 12.0,
+        "forecast_gng_ratio": 0.898
+      },
+      "FY+4E": {
+        "gaap_eps": 12.57,
+        "nongaap_eps": 14.03,
+        "target_pe_nongaap": 26.0,
+        "implied_pe_gaap": 26.0,
+        "nongaap_target": 364.78,
+        "gaap_target": 326.82,
+        "divergence_pct": 10.4,
+        "pv_factor": 0.6951,
+        "pv_target": 253.55,
+        "vs_current_pct": 21.6,
+        "forecast_gng_ratio": 0.896
+      },
+      "FY+5E": {
+        "gaap_eps": 13.69,
+        "nongaap_eps": 15.28,
+        "target_pe_nongaap": 25.0,
+        "implied_pe_gaap": 25.0,
+        "nongaap_target": 382.0,
+        "gaap_target": 342.25,
+        "divergence_pct": 10.4,
+        "pv_factor": 0.6346,
+        "pv_target": 242.44,
+        "vs_current_pct": 27.3,
+        "forecast_gng_ratio": 0.896
+      }
+    },
+    "rate_adjustment_applied": -0.03,
+    "rate_adjustment_note": "Mild compression (-3%)",
+    "avg_divergence_pct": 10.3,
+    "dual_path_verdict": "PASS",
+    "target_12m": 280.84,
+    "target_5yr_pv": 242.44,
+    "target_5yr_nominal": 382.0
+  },
+  "fcf_model": {
+    "per_year": {
+      "FY+1E": {
+        "fcf_per_share": 8.34,
+        "target_yield_pct": 2.9,
+        "price_fcf_multiple": 34.5,
+        "fcf_target": 287.51,
+        "pv_factor": 0.9131,
+        "pv_target": 262.52,
+        "vs_current_pct": -4.2,
+        "pe_divergence_pct": 2.4
+      },
+      "FY+2E": {
+        "fcf_per_share": 9.42,
+        "target_yield_pct": 3.0,
+        "price_fcf_multiple": 33.3,
+        "fcf_target": 313.91,
+        "pv_factor": 0.8337,
+        "pv_target": 261.71,
+        "vs_current_pct": 4.6,
+        "pe_divergence_pct": 1.6
+      },
+      "FY+3E": {
+        "fcf_per_share": 10.5,
+        "target_yield_pct": 3.1,
+        "price_fcf_multiple": 32.3,
+        "fcf_target": 338.81,
+        "pv_factor": 0.7612,
+        "pv_target": 257.91,
+        "vs_current_pct": 12.9,
+        "pe_divergence_pct": 0.9
+      },
+      "FY+4E": {
+        "fcf_per_share": 11.71,
+        "target_yield_pct": 3.2,
+        "price_fcf_multiple": 31.2,
+        "fcf_target": 366.07,
+        "pv_factor": 0.6951,
+        "pv_target": 254.44,
+        "vs_current_pct": 22.0,
+        "pe_divergence_pct": 0.4
+      },
+      "FY+5E": {
+        "fcf_per_share": 12.83,
+        "target_yield_pct": 3.3,
+        "price_fcf_multiple": 30.3,
+        "fcf_target": 388.79,
+        "pv_factor": 0.6346,
+        "pv_target": 246.74,
+        "vs_current_pct": 29.6,
+        "pe_divergence_pct": 1.8
+      }
+    },
+    "target_12m": 287.51,
+    "target_5yr_pv": 246.74,
+    "target_5yr_nominal": 388.79,
+    "historical_pfcf_median": 21.2,
+    "equilibrium": {
+      "wacc_pct": 9.34,
+      "fcf_growth_pct": 6.0,
+      "theoretical_yield_pct": 3.34,
+      "theoretical_pfcf": 29.9,
+      "note": "Gordon model: P/FCF = 1/(9.3% - 6.0%) = 29.9x"
+    },
+    "pe_crosscheck": {
+      "avg_divergence_pct": 1.4,
+      "verdict": "CONSISTENT",
+      "note": "FCF model vs PE model价格差异 — 正常(FCF≈NI)"
+    }
+  },
+  "dcf_model": {
+    "key_assumptions": {
+      "stage1_avg_growth_pct": 8.8,
+      "stage1_exit_growth_pct": 5.5,
+      "stage2_decay_factor": 0.8,
+      "stage2_exit_growth_pct": 4.2,
+      "fcf_margin_stabilized_pct": 26.8,
+      "discount_rate_pct": 9.34,
+      "perpetual_growth_pct": 3.5
+    },
+    "historical_actuals": [
+      {
+        "label": "FY2023",
+        "revenue_B": 383.3,
+        "fcf_B": 99.6,
+        "discount_factor": null,
+        "pv_fcf_B": null,
+        "continuing_value_B": null,
+        "year_idx": null,
+        "revenue_growth_pct": null,
+        "fcf_margin_pct": null
+      },
+      {
+        "label": "FY2024",
+        "revenue_B": 391.0,
+        "fcf_B": 108.8,
+        "discount_factor": null,
+        "pv_fcf_B": null,
+        "continuing_value_B": null,
+        "year_idx": null,
+        "revenue_growth_pct": null,
+        "fcf_margin_pct": null
+      },
+      {
+        "label": "FY2025",
+        "revenue_B": 416.2,
+        "fcf_B": 98.8,
+        "discount_factor": null,
+        "pv_fcf_B": null,
+        "continuing_value_B": null,
+        "year_idx": null,
+        "revenue_growth_pct": null,
+        "fcf_margin_pct": null
+      }
+    ],
+    "projection_table": [
+      {
+        "year_idx": 1,
+        "label": "FY+1E",
+        "revenue_B": 475.67,
+        "revenue_growth_pct": 14.3,
+        "ocf_B": 148.92,
+        "sbc_B": 14.75,
+        "capex_B": 13.32,
+        "fcf_B": 120.86,
+        "fcf_margin_pct": 25.4,
+        "discount_factor": 0.9146,
+        "pv_fcf_B": 110.54,
+        "continuing_value_B": null
+      },
+      {
+        "year_idx": 2,
+        "label": "FY+2E",
+        "revenue_B": 514.68,
+        "revenue_growth_pct": 8.2,
+        "ocf_B": 164.54,
+        "sbc_B": 16.47,
+        "capex_B": 14.41,
+        "fcf_B": 133.66,
+        "fcf_margin_pct": 26.0,
+        "discount_factor": 0.8365,
+        "pv_fcf_B": 111.8,
+        "continuing_value_B": null
+      },
+      {
+        "year_idx": 3,
+        "label": "FY+3E",
+        "revenue_B": 550.7,
+        "revenue_growth_pct": 7.0,
+        "ocf_B": 178.2,
+        "sbc_B": 17.62,
+        "capex_B": 14.87,
+        "fcf_B": 145.71,
+        "fcf_margin_pct": 26.5,
+        "discount_factor": 0.765,
+        "pv_fcf_B": 111.47,
+        "continuing_value_B": null
+      },
+      {
+        "year_idx": 4,
+        "label": "FY+4E",
+        "revenue_B": 599.17,
+        "revenue_growth_pct": 8.8,
+        "ocf_B": 193.93,
+        "sbc_B": 19.77,
+        "capex_B": 15.58,
+        "fcf_B": 158.58,
+        "fcf_margin_pct": 26.5,
+        "discount_factor": 0.6997,
+        "pv_fcf_B": 110.95,
+        "continuing_value_B": null
+      },
+      {
+        "year_idx": 5,
+        "label": "FY+5E",
+        "revenue_B": 632.12,
+        "revenue_growth_pct": 5.5,
+        "ocf_B": 205.82,
+        "sbc_B": 20.86,
+        "capex_B": 15.8,
+        "fcf_B": 169.15,
+        "fcf_margin_pct": 26.8,
+        "discount_factor": 0.6399,
+        "pv_fcf_B": 108.24,
+        "continuing_value_B": null
+      },
+      {
+        "year_idx": 6,
+        "label": "FY+6E",
+        "revenue_B": 664.36,
+        "revenue_growth_pct": 5.1,
+        "fcf_B": 178.05,
+        "fcf_margin_pct": 26.8,
+        "discount_factor": 0.5852,
+        "pv_fcf_B": 104.2,
+        "continuing_value_B": null
+      },
+      {
+        "year_idx": 7,
+        "label": "FY+7E",
+        "revenue_B": 696.11,
+        "revenue_growth_pct": 4.8,
+        "fcf_B": 186.56,
+        "fcf_margin_pct": 26.8,
+        "discount_factor": 0.5352,
+        "pv_fcf_B": 99.85,
+        "continuing_value_B": null
+      },
+      {
+        "year_idx": 8,
+        "label": "FY+8E",
+        "revenue_B": 727.61,
+        "revenue_growth_pct": 4.5,
+        "fcf_B": 195.0,
+        "fcf_margin_pct": 26.8,
+        "discount_factor": 0.4895,
+        "pv_fcf_B": 95.46,
+        "continuing_value_B": null
+      },
+      {
+        "year_idx": 9,
+        "label": "FY+9E",
+        "revenue_B": 759.03,
+        "revenue_growth_pct": 4.3,
+        "fcf_B": 203.42,
+        "fcf_margin_pct": 26.8,
+        "discount_factor": 0.4477,
+        "pv_fcf_B": 91.07,
+        "continuing_value_B": null
+      },
+      {
+        "year_idx": 10,
+        "label": "FY+10E",
+        "revenue_B": 790.57,
+        "revenue_growth_pct": 4.2,
+        "fcf_B": 211.87,
+        "fcf_margin_pct": 26.8,
+        "discount_factor": 0.4095,
+        "pv_fcf_B": 1624.22,
+        "continuing_value_B": 3754.89
+      }
+    ],
+    "valuation_bridge": {
+      "enterprise_value_B": 2567.79,
+      "ev_pct": 100.0,
+      "cash_B": 68.5,
+      "cash_pct": 2.6,
+      "ev_plus_cash_B": 2636.29,
+      "minority_interest_B": 0.0,
+      "debt_B": 84.7,
+      "debt_pct": 3.2,
+      "equity_value_B": 2551.59,
+      "equity_pct": 96.8,
+      "shares_M": 14494.9,
+      "equity_value_per_share": 176.03
+    },
+    "pv_stage1_B": 553.0,
+    "pv_stage2_plus_tv_B": 2014.79,
+    "terminal_value_B": 3754.89,
+    "pv_terminal_B": 1537.47,
+    "tv_pct_of_ev": 59.9,
+    "enterprise_value_B": 2567.79,
+    "equity_value_B": 2551.59,
+    "dcf_per_share": 176.03,
+    "rev_cagr_10yr_pct": 5.2,
+    "shares_M": 14494.9,
+    "valid": true
+  },
+  "ev_ebitda_model": {
+    "near_term": {
+      "year": "FY+1E",
+      "ebitda_B": 166.29,
+      "target_multiple": 22.0,
+      "target_ev_B": 3658.42,
+      "equity_value_B": 3642.22,
+      "per_share": 251.28
+    },
+    "terminal": {
+      "year": "FY+5E",
+      "ebitda_B": 225.32,
+      "target_multiple": 22.0,
+      "target_ev_B": 4957.02,
+      "equity_value_B": 4940.82,
+      "per_share": 340.87
+    }
+  },
+  "model_comparison": {
+    "models": {
+      "PE": 280.84,
+      "FCF": 287.51,
+      "DCF": 176.03,
+      "EV_EBITDA": 251.28
+    },
+    "pe_price": 280.84,
+    "fcf_price": 287.51,
+    "dcf_price": 176.03,
+    "ev_price": 251.28,
+    "vs_current": {
+      "PE": -6.4,
+      "FCF": -4.2,
+      "DCF": -41.3,
+      "EV_EBITDA": -16.2
+    },
+    "divergences": [
+      {
+        "model_pair": "PE vs FCF",
+        "prices": "$281 vs $288",
+        "divergence_pct": 2.4,
+        "higher_model": "FCF"
+      },
+      {
+        "model_pair": "PE vs DCF",
+        "prices": "$281 vs $176",
+        "divergence_pct": 59.5,
+        "higher_model": "PE"
+      },
+      {
+        "model_pair": "PE vs EV_EBITDA",
+        "prices": "$281 vs $251",
+        "divergence_pct": 11.8,
+        "higher_model": "PE"
+      },
+      {
+        "model_pair": "FCF vs DCF",
+        "prices": "$288 vs $176",
+        "divergence_pct": 63.3,
+        "higher_model": "FCF"
+      },
+      {
+        "model_pair": "FCF vs EV_EBITDA",
+        "prices": "$288 vs $251",
+        "divergence_pct": 14.4,
+        "higher_model": "FCF"
+      },
+      {
+        "model_pair": "DCF vs EV_EBITDA",
+        "prices": "$176 vs $251",
+        "divergence_pct": 42.7,
+        "higher_model": "EV_EBITDA"
+      }
+    ],
+    "max_divergence_pct": 63.3,
+    "diagnostics": [
+      "PE >> DCF: 市场给予高增长溢价，但现金流无法支撑 — 检查 terminal value 假设或 PE 是否偏高",
+      "EV/EBITDA vs DCF 分歧大: 检查 EV multiple 是否对标了正确的同行",
+      "FCF Multiple vs DCF 分歧大: 倍数法隐含的perpetual g 与 DCF terminal growth 不一致"
+    ],
+    "confidence": "VERY LOW"
+  },
+  "blended": {
+    "pe_price": 280.84,
+    "dcf_price": 176.03,
+    "ev_price": 251.28,
+    "blended_target": 236.05,
+    "vs_current_pct": -21.3,
+    "model_variance_pct": 59.5,
+    "confidence": "VERY LOW",
+    "note": "Simple average for reference only — each model should be evaluated independently"
+  },
+  "sanity_gates": {
+    "gates": [
+      {
+        "anchor": 1,
+        "name": "Historical Percentile",
+        "value": "FY+1E PE 28.0x at P50-P75",
+        "threshold": "≤ P90 (35.5x)",
+        "result": "PASS"
+      },
+      {
+        "anchor": 2,
+        "name": "PEG Ratio",
+        "value": "PEG = 28.0 / 12.1% = 2.32",
+        "threshold": "≤ 2.5",
+        "result": "PASS"
+      },
+      {
+        "anchor": 3,
+        "name": "Peer Relative",
+        "value": "Target 28.0x vs peer avg 22.0x (+27.3%)",
+        "threshold": "Premium/discount < 50%",
+        "result": "PASS",
+        "peers": [
+          {
+            "name": "MSFT",
+            "pe": 32.0
+          },
+          {
+            "name": "GOOGL",
+            "pe": 22.0
+          },
+          {
+            "name": "SAMSUNG",
+            "pe": 12.0
+          }
+        ]
+      },
+      {
+        "anchor": 4,
+        "name": "DCF Implied Growth",
+        "value": "Implied perpetual growth: 6.6%",
+        "threshold": "< 2× nominal GDP (9.0%)",
+        "result": "PASS"
+      },
+      {
+        "anchor": 5,
+        "name": "TAM / Market Cap",
+        "value": "Implied MCap $3,422B, EV/Rev 7.2x",
+        "threshold": "MCap ≤ $5,500B",
+        "result": "PASS"
+      },
+      {
+        "anchor": "Dual-PE",
+        "name": "GAAP/Non-GAAP Divergence",
+        "value": "Avg divergence: 10.3%",
+        "threshold": "< 15%",
+        "result": "PASS"
+      }
+    ],
+    "overall": "6/6 PASS",
+    "all_pass": true,
+    "tam_cap_applied": false,
+    "capped_target": null
+  },
+  "scenarios": {
+    "base": {
+      "fy5_nongaap_eps": 15.28,
+      "fy5_pe": 25.0,
+      "fy5_target_nominal": 382.0,
+      "fy5_target_pv": 242.44,
+      "total_return_5yr_pct": 27.3,
+      "annualized_return_pct": 5.0
+    },
+    "bull": {
+      "fy5_nongaap_eps": 16.27,
+      "fy5_pe": 27.5,
+      "fy5_target_nominal": 447.43,
+      "fy5_target_pv": 283.96,
+      "total_return_5yr_pct": 49.1,
+      "annualized_return_pct": 8.3
+    },
+    "bear": {
+      "fy5_nongaap_eps": 13.35,
+      "fy5_pe": 21.2,
+      "fy5_target_nominal": 283.02,
+      "fy5_target_pv": 179.62,
+      "total_return_5yr_pct": -5.7,
+      "annualized_return_pct": -1.2
+    }
+  },
+  "eps_growth_fy0_fy1": {
+    "type": "percentage",
+    "pct": 8.9,
+    "display": "+8.9%",
+    "suppress_pct": false
+  },
+  "summary": {
+    "pe_target_12m": 280.84,
+    "fcf_target_12m": 287.51,
+    "dcf_intrinsic": 176.03,
+    "ev_ebitda_target": 251.28,
+    "model_confidence": "VERY LOW",
+    "max_divergence_pct": 63.3,
+    "diagnostics": [
+      "PE >> DCF: 市场给予高增长溢价，但现金流无法支撑 — 检查 terminal value 假设或 PE 是否偏高",
+      "EV/EBITDA vs DCF 分歧大: 检查 EV multiple 是否对标了正确的同行",
+      "FCF Multiple vs DCF 分歧大: 倍数法隐含的perpetual g 与 DCF terminal growth 不一致"
+    ],
+    "sanity_overall": "6/6 PASS",
+    "bull_5yr": 447.43,
+    "base_5yr": 382.0,
+    "bear_5yr": 283.02,
+    "bull_annualized": 8.3,
+    "base_annualized": 5.0,
+    "bear_annualized": -1.2,
+    "target_12m": 236.05,
+    "target_12m_vs_current": -21.3
+  }
+}

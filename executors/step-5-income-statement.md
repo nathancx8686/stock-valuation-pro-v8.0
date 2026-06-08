@@ -7,6 +7,10 @@ Analyze 10-year income statement trends, identify revenue quality and cost struc
 - Never use historical PE from memory — look up from data
 - GAAP PE must be > Non-GAAP PE (if violated, calculation error — rework immediately)
 - Never mix GAAP and Non-GAAP in same calculation
+
+> **MANDATORY: See `executors/ttm-display-rules.md` for TTM display rules.**
+> IS 是流量表 — 最后一列必须是 LTM (最近4季度加总)，不是最新完整财年。
+> 当前 PE 必须用 LTM EPS 计算。列标题: `LTM (截至 YYYY-MM-DD)`。
 </instructions>
 
 <data_inputs>
@@ -22,14 +26,18 @@ Analyze 10-year income statement trends, identify revenue quality and cost struc
 
 ## 5a: Build 10-Year Income Statement Table
 
-1. **Extract** all line items for FY-9 through FY-1 from annual data.
-2. **Use** manual TTM from Step 0 as FY0 column.
-3. **Calculate** derived metrics: gross margin %, R&D % of revenue, SGA % of revenue, operating margin %, net margin %, EBITDA margin %, SBC % of revenue.
+1. **Extract** all line items for 10 completed fiscal years from `income_statement_annual.json`.
+2. **Calculate LTM** from `income_statement_quarterly.json`: sum of most recent 4 quarters.
+   - All flow items (Revenue, GP, EBIT, NI, SBC, R&D, SGA) = 4Q sum
+   - Shares (diluted) = latest single quarter value (NOT summed)
+   - Margins = LTM numerator / LTM Revenue (recalculate, do NOT copy annual margins)
+3. **Display** table with columns: `FY-9 | ... | FY-1 | FY0 (Annual) | LTM (截至 YYYY-MM-DD)`
 4. **Calculate** YoY growth % for revenue.
 5. **If** company public <10 years, leave early columns blank.
+6. **Current PE** = Current Price / LTM GAAP EPS (NEVER use annual EPS)
 
 Output table (~20 line items):
-| Line Item | FY-9 | FY-8 | ... | FY-1 | FY0 (TTM) |
+| Line Item | FY-9 | FY-8 | ... | FY0 (Annual) | LTM (截至 MM/DD/YY) |
 |-----------|------|------|-----|------|-----------|
 | Revenue ($M) | | | | | |
 | YoY Growth % | — | | | | |
@@ -224,6 +232,48 @@ Diluted Shares: XXX.X M
     Assessment: [Undervalued / Fair / Premium / Expensive]
 ===================================================================
 ```
+
+## HANDOFF_STEP5
+
+```json
+{
+  "ticker": "{TICKER}",
+  "revenue_ttm_B": 0.0,
+  "revenue_cagr_10yr": 0.0,
+  "revenue_cagr_5yr": 0.0,
+  "revenue_cagr_3yr": 0.0,
+  "gm_pct_ttm": 0.0,
+  "om_pct_ttm": 0.0,
+  "nm_pct_ttm": 0.0,
+  "rd_pct_ttm": 0.0,
+  "sga_pct_ttm": 0.0,
+  "ebitda_margin_ttm": 0.0,
+  "sbc_rev_pct_ttm": 0.0,
+  "net_income_ttm_B": 0.0,
+  "eps_diluted_ttm": 0.0,
+  "eps_nongaap_ttm": 0.0,
+  "diluted_shares_ttm_M": 0.0,
+  "tax_rate_effective_5yr_median": 0.0,
+  "gaap_nongaap_ratio_5yr_median": 0.0,
+  "ttm_gaap_pe": 0.0,
+  "pe_percentile_current": "PXX",
+  "pe_p10": 0.0,
+  "pe_p25": 0.0,
+  "pe_p50": 0.0,
+  "pe_p75": 0.0,
+  "pe_p90": 0.0,
+  "growth_momentum": "ACCELERATING/DECELERATING/STABLE",
+  "key_is_strength": "[single sentence]",
+  "key_is_risk": "[single sentence]"
+}
+```
+
+-> HANDOFF_STEP5 consumed by:
+  Step 6 (Balance Sheet — ROIC context)
+  Step 7 (Cash Flow — Revenue for FCF Margin, NI for OCF/NI)
+  Step 8 (Cross-Check — profitability pillar scoring)
+  Step 9-12b (Forecast — base margins, tax rate, G/NG ratio anchoring)
+  Step 13-16 (Valuation — PE percentile channel, EPS baseline)
 
 **Next Step**: Step 6 (Balance Sheet Analysis).
 </output_format>

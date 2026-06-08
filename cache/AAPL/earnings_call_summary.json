@@ -1,0 +1,1414 @@
+[
+  {
+    "header": {
+      "ticker": "AAPL",
+      "fiscal_year": 2026,
+      "quarter": 2,
+      "date": "2026-04-30",
+      "total_word_count": 8748,
+      "source": "roic.ai"
+    },
+    "segment_split": {
+      "prepared_remarks_words": 4417,
+      "qa_words": 4331,
+      "prepared_pct": 50
+    },
+    "speaker_map": {
+      "Suhasini Chandramouli": {
+        "role": "IR",
+        "total_words": 365,
+        "turns": 4
+      },
+      "Timothy Cook": {
+        "role": "CEO",
+        "total_words": 4120,
+        "turns": 15
+      },
+      "John Ternus": {
+        "role": "CEO",
+        "total_words": 244,
+        "turns": 1
+      },
+      "Kevan Parekh": {
+        "role": "CFO",
+        "total_words": 2250,
+        "turns": 7
+      },
+      "Operator": {
+        "role": "operator",
+        "total_words": 99,
+        "turns": 9
+      },
+      "Erik Woodring": {
+        "role": "analyst",
+        "total_words": 190,
+        "turns": 2
+      },
+      "Benjamin Reitzes": {
+        "role": "analyst",
+        "total_words": 289,
+        "turns": 2
+      },
+      "Michael Ng": {
+        "role": "analyst",
+        "total_words": 139,
+        "turns": 2
+      },
+      "Wamsi Mohan": {
+        "role": "analyst",
+        "total_words": 223,
+        "turns": 2
+      },
+      "Amit Daryanani": {
+        "role": "analyst",
+        "total_words": 199,
+        "turns": 2
+      },
+      "David Vogt": {
+        "role": "analyst",
+        "total_words": 218,
+        "turns": 2
+      },
+      "Samik Chatterjee": {
+        "role": "analyst",
+        "total_words": 181,
+        "turns": 2
+      },
+      "Aaron Rakers": {
+        "role": "analyst",
+        "total_words": 136,
+        "turns": 2
+      }
+    },
+    "key_numbers_count": 30,
+    "guidance_count": 15,
+    "guidance_with_numbers": 6,
+    "qa_topics_count": 8,
+    "key_numbers_mentioned": [
+      {
+        "raw_value": "$111.2 billion",
+        "context": ": Thanks, John. Now let me turn to the quarter. Today, Apple is proud to report $111.2 billion in revenue, up 17% from a year ago and"
+      },
+      {
+        "raw_value": "$57 billion",
+        "context": "nning with iPhone. As I mentioned earlier, iPhone had an excellent quarter with $57 billion in revenue, a March quarter record desp"
+      },
+      {
+        "raw_value": "$8.4 billion",
+        "context": "nd according to IDC, we gained market share during the quarter. Mac revenue was $8.4 billion for the March quarter, up 6% from a yea"
+      },
+      {
+        "raw_value": "$6.9 billion",
+        "context": "aordinarily immersive experience to Pro workflows. Turning to iPad. Revenue was $6.9 billion, up 8% from a year ago. iPad continues"
+      },
+      {
+        "raw_value": "$7.9 billion",
+        "context": "cross Wearables, Home and Accessories, revenue for the March quarter came in at $7.9 billion, up 5% from a year ago. Apple Watch Ult"
+      },
+      {
+        "raw_value": "$31 billion",
+        "context": "ience AI. Now let's turn to services, which set an all-time revenue record with $31 billion. We saw double-digit growth in both dev"
+      },
+      {
+        "raw_value": "$600 billion",
+        "context": "ng great progress in advancing American supply chain innovation. As part of our $600 billion commitment to the U.S., we were pleased"
+      },
+      {
+        "raw_value": "$111.2 billion",
+        "context": "Kevan.\nKevan Parekh: Thanks, Tim, and good afternoon, everyone. Our revenue of $111.2 billion was up 17% year-over-year, a March quar"
+      },
+      {
+        "raw_value": "$80.2 billion",
+        "context": "her growth rate for total company revenue for the quarter. Products revenue was $80.2 billion, up 17% year-over-year, driven by doubl"
+      },
+      {
+        "raw_value": "$31 billion",
+        "context": "ross all major product categories and geographic segments. Services revenue was $31 billion, up 16% year-over-year. We saw strong p"
+      }
+    ],
+    "management_guidance": [
+      {
+        "sentence": "Today, Apple is proud to report $111.2 billion in revenue, up 17% from a year ago and a March quarter record, which was above the high end of our guidance range despite supply constraints.",
+        "has_specific_number": true,
+        "word_count": 34
+      },
+      {
+        "sentence": "Company gross margin was 49.3%, above the high end of our guidance range and up 110 basis points sequentially.",
+        "has_specific_number": true,
+        "word_count": 19
+      },
+      {
+        "sentence": "We expect our June quarter total company revenue to grow by 14% to 17% year-over-year, which comprehends our best view of constraint supply.",
+        "has_specific_number": true,
+        "word_count": 23
+      },
+      {
+        "sentence": "We expect gross margin to be between 47.5% and 48.5%.",
+        "has_specific_number": true,
+        "word_count": 10
+      },
+      {
+        "sentence": "We expect operating expenses to be between $18.8 billion and $19.1 billion.",
+        "has_specific_number": true,
+        "word_count": 12
+      },
+      {
+        "sentence": "We expect OI&E to be around $250 million, excluding any potential impact from the mark-to-market of minority investments and our tax rate to be around 17%.",
+        "has_specific_number": true,
+        "word_count": 26
+      }
+    ],
+    "qa_analyst_names": [
+      "Erik Woodring",
+      "Benjamin Reitzes",
+      "Michael Ng",
+      "Wamsi Mohan",
+      "Amit Daryanani",
+      "David Vogt",
+      "Samik Chatterjee",
+      "Aaron Rakers"
+    ]
+  },
+  {
+    "header": {
+      "ticker": "AAPL",
+      "fiscal_year": 2026,
+      "quarter": 1,
+      "date": "2026-01-29",
+      "total_word_count": 8449,
+      "source": "roic.ai"
+    },
+    "segment_split": {
+      "prepared_remarks_words": 2018,
+      "qa_words": 6431,
+      "prepared_pct": 24
+    },
+    "speaker_map": {
+      "Suhasini Chandramouli": {
+        "role": "IR",
+        "total_words": 459,
+        "turns": 14
+      },
+      "Operator": {
+        "role": "operator",
+        "total_words": 165,
+        "turns": 14
+      },
+      "Timothy D. Cook": {
+        "role": "CEO",
+        "total_words": 3304,
+        "turns": 17
+      },
+      "Kevan Parekh": {
+        "role": "CFO",
+        "total_words": 2465,
+        "turns": 11
+      },
+      "Amit Daryanani": {
+        "role": "analyst",
+        "total_words": 157,
+        "turns": 2
+      },
+      "Erik Woodring": {
+        "role": "analyst",
+        "total_words": 204,
+        "turns": 3
+      },
+      "Michael Ng": {
+        "role": "analyst",
+        "total_words": 190,
+        "turns": 3
+      },
+      "Ben Reitzes": {
+        "role": "analyst",
+        "total_words": 152,
+        "turns": 5
+      },
+      "David Locke": {
+        "role": "analyst",
+        "total_words": 224,
+        "turns": 3
+      },
+      "Wamsi Mohan": {
+        "role": "analyst",
+        "total_words": 178,
+        "turns": 3
+      },
+      "Samik Chatterjee": {
+        "role": "analyst",
+        "total_words": 193,
+        "turns": 3
+      },
+      "Krish Sankar": {
+        "role": "analyst",
+        "total_words": 163,
+        "turns": 3
+      },
+      "Atif Malik": {
+        "role": "analyst",
+        "total_words": 110,
+        "turns": 3
+      },
+      "Aaron Rakers": {
+        "role": "analyst",
+        "total_words": 174,
+        "turns": 2
+      },
+      "Richard Kramer": {
+        "role": "analyst",
+        "total_words": 130,
+        "turns": 3
+      }
+    },
+    "key_numbers_count": 30,
+    "guidance_count": 14,
+    "guidance_with_numbers": 5,
+    "qa_topics_count": 11,
+    "key_numbers_mentioned": [
+      {
+        "raw_value": "$143.8 billion",
+        "context": "had a quarter for the record books. We are reporting our best-ever quarter with $143.8 billion in revenue, up 16% from a year ago and"
+      },
+      {
+        "raw_value": "$85.3 billion",
+        "context": "rlier, it was a fantastic quarter for iPhone with an all-time revenue record of $85.3 billion, up 23% year over year. This is the str"
+      },
+      {
+        "raw_value": "$8.4 billion",
+        "context": "a truly fantastic upgrade and an incredible value. Turning to Mac, revenue was $8.4 billion for December. We were pleased to see th"
+      },
+      {
+        "raw_value": "$8.6 billion",
+        "context": "devices into a video production studio. Meanwhile, iPad saw December revenue of $8.6 billion, up 6% from a year ago, with an all-tim"
+      },
+      {
+        "raw_value": "$11.5 billion",
+        "context": "pular tablet in the world. Across wearables, home, and accessories, revenue was $11.5 billion. With Apple Watch Ultra 3 and Apple Wat"
+      },
+      {
+        "raw_value": "$30 billion",
+        "context": "ences to unlock. Turning to services, we achieved an all-time revenue record of $30 billion, 14% higher from a year ago. Services a"
+      },
+      {
+        "raw_value": "$1 billion",
+        "context": "in both listenership and new subscriber growth. Apple Pay eliminated more than $1 billion in fraud for our partners last year, an"
+      },
+      {
+        "raw_value": "$550 billion",
+        "context": "afest and most innovative app marketplace. Developers have now earned more than $550 billion on our platform since 2008. In retail,"
+      },
+      {
+        "raw_value": "$600 billion",
+        "context": "k we're doing to support American innovation. Last year, we committed to invest $600 billion over four years in vital industries lik"
+      },
+      {
+        "raw_value": "16%",
+        "context": "ooks. We are reporting our best-ever quarter with $143.8 billion in revenue, up 16% from a year ago and exceeding our expec"
+      }
+    ],
+    "management_guidance": [
+      {
+        "sentence": "Company gross margin was at 48.2%, above the high end of our guidance range and up 100 basis points sequentially, driven by favorable mix and leverage.",
+        "has_specific_number": true,
+        "word_count": 26
+      },
+      {
+        "sentence": "We expect our March total company revenue to grow by 13% to 16% year over year, which comprehends our best estimates of constrained iPhone supply during the quarter.",
+        "has_specific_number": true,
+        "word_count": 28
+      },
+      {
+        "sentence": "We expect gross margin to be between 48-49%.",
+        "has_specific_number": true,
+        "word_count": 8
+      },
+      {
+        "sentence": "We expect operating expenses to be between $18.4 billion and $18.7 billion, which is at a similar level to what we reported in December and driven by higher R&D on a year-over-year basis.",
+        "has_specific_number": true,
+        "word_count": 33
+      },
+      {
+        "sentence": "We expect OI&E to be around $100 million, excluding any potential impact from the mark-to-market of minority investments, and our tax rate to be around 17.5%.",
+        "has_specific_number": true,
+        "word_count": 26
+      }
+    ],
+    "qa_analyst_names": [
+      "Amit Daryanani",
+      "Erik Woodring",
+      "Michael Ng",
+      "Ben Reitzes",
+      "David Locke",
+      "Wamsi Mohan",
+      "Samik Chatterjee",
+      "Krish Sankar",
+      "Atif Malik",
+      "Aaron Rakers",
+      "Richard Kramer"
+    ]
+  },
+  {
+    "header": {
+      "ticker": "AAPL",
+      "fiscal_year": 2025,
+      "quarter": 4,
+      "date": "2025-10-30",
+      "total_word_count": 7851,
+      "source": "roic.ai"
+    },
+    "segment_split": {
+      "prepared_remarks_words": 2231,
+      "qa_words": 5620,
+      "prepared_pct": 28
+    },
+    "speaker_map": {
+      "Suhasini Chandramouli": {
+        "role": "IR",
+        "total_words": 449,
+        "turns": 13
+      },
+      "Timothy Cook": {
+        "role": "CEO",
+        "total_words": 3218,
+        "turns": 18
+      },
+      "Kevan Parekh": {
+        "role": "CFO",
+        "total_words": 2318,
+        "turns": 10
+      },
+      "Operator": {
+        "role": "operator",
+        "total_words": 122,
+        "turns": 12
+      },
+      "Erik Woodring": {
+        "role": "analyst",
+        "total_words": 134,
+        "turns": 2
+      },
+      "Benjamin Reitzes": {
+        "role": "analyst",
+        "total_words": 128,
+        "turns": 3
+      },
+      "Michael Ng": {
+        "role": "analyst",
+        "total_words": 150,
+        "turns": 2
+      },
+      "Amit Daryanani": {
+        "role": "analyst",
+        "total_words": 170,
+        "turns": 2
+      },
+      "Wamsi Mohan": {
+        "role": "analyst",
+        "total_words": 200,
+        "turns": 3
+      },
+      "Samik Chatterjee": {
+        "role": "analyst",
+        "total_words": 165,
+        "turns": 2
+      },
+      "David Vogt": {
+        "role": "analyst",
+        "total_words": 220,
+        "turns": 2
+      },
+      "Sreekrishnan Sankarnarayanan": {
+        "role": "analyst",
+        "total_words": 99,
+        "turns": 2
+      },
+      "Aaron Rakers": {
+        "role": "analyst",
+        "total_words": 112,
+        "turns": 2
+      },
+      "Atif Malik": {
+        "role": "analyst",
+        "total_words": 88,
+        "turns": 2
+      },
+      "Richard Kramer": {
+        "role": "analyst",
+        "total_words": 136,
+        "turns": 2
+      }
+    },
+    "key_numbers_count": 30,
+    "guidance_count": 15,
+    "guidance_with_numbers": 8,
+    "qa_topics_count": 11,
+    "key_numbers_mentioned": [
+      {
+        "raw_value": "$102.5 billion",
+        "context": "oon, everyone, and thanks for joining the call. Today, Apple is proud to report $102.5 billion in revenue, up 8% from a year ago and a"
+      },
+      {
+        "raw_value": "$28.8 billion",
+        "context": "and a September quarter record. Services achieved an all-time revenue record of $28.8 billion, growing 15% from a year ago. EPS came"
+      },
+      {
+        "raw_value": "$416 billion",
+        "context": "extraordinary year for Apple in which we achieved an all-time revenue record of $416 billion for the fiscal year. We set all-time re"
+      },
+      {
+        "raw_value": "$49 billion",
+        "context": "starting with iPhone. iPhone set a revenue record for the September quarter at $49 billion, up 6% from a year ago, with growth in"
+      },
+      {
+        "raw_value": "$8.7 billion",
+        "context": "ures users will love. In MAC, we had a strong September quarter with revenue of $8.7 billion, up 13% year-over-year driven by the st"
+      },
+      {
+        "raw_value": "$7 billion",
+        "context": "which delivers 3.5x faster AI performance than M4. Turning to iPad. Revenue was $7 billion for the September quarter. Last month,"
+      },
+      {
+        "raw_value": "$9 billion",
+        "context": "thin, light and portable design. In Wearables, Home and Accessories revenue was $9 billion. As I mentioned earlier, we were excite"
+      },
+      {
+        "raw_value": "$28.8 billion",
+        "context": "sers around the world. Turning to Services. As I mentioned earlier, revenue was $28.8 billion for the September quarter, 15% higher y"
+      },
+      {
+        "raw_value": "$600 billion",
+        "context": "eat example is the work we're doing in the U.S. where we're committed to invest $600 billion over the next 4 years with a focus on i"
+      },
+      {
+        "raw_value": "8%",
+        "context": "joining the call. Today, Apple is proud to report $102.5 billion in revenue, up 8% from a year ago and a September quarter"
+      }
+    ],
+    "management_guidance": [
+      {
+        "sentence": "These results come at the close of an extraordinary year for Apple in which we achieved an all-time revenue record of $416 billion for the fiscal year.",
+        "has_specific_number": true,
+        "word_count": 27
+      },
+      {
+        "sentence": "Hypertension is one of the leading risk factors for heart attack and stroke affecting more than 1 billion adults worldwide, and we expect to notify more than 1 million users of this life-threatening condition.",
+        "has_specific_number": true,
+        "word_count": 34
+      },
+      {
+        "sentence": "Company gross margin was 47.2%, above the high end of our guidance range and up 70 basis points sequentially, driven by favorable mix.",
+        "has_specific_number": true,
+        "word_count": 23
+      },
+      {
+        "sentence": "We expect our December quarter total company revenue to grow by 10% to 12% year-over-year, which will be our best quarter ever.",
+        "has_specific_number": true,
+        "word_count": 22
+      },
+      {
+        "sentence": "We expect gross margin to be between 47% and 48%, which includes an estimated impact of $1.4 billion of tariff-related costs.",
+        "has_specific_number": true,
+        "word_count": 21
+      },
+      {
+        "sentence": "And so for the December quarter, we expect operating expenses to be between $18.1 billion and $18.5 billion.",
+        "has_specific_number": true,
+        "word_count": 18
+      },
+      {
+        "sentence": "We expect OI&E to be around $150 million, excluding any potential impact from the mark-to-market of minority investments and our tax rate to be around 17%.",
+        "has_specific_number": true,
+        "word_count": 26
+      },
+      {
+        "sentence": "As we mentioned in our outlook, we are targeting a range of 47% to 48%.",
+        "has_specific_number": true,
+        "word_count": 15
+      }
+    ],
+    "qa_analyst_names": [
+      "Erik Woodring",
+      "Benjamin Reitzes",
+      "Michael Ng",
+      "Amit Daryanani",
+      "Wamsi Mohan",
+      "Samik Chatterjee",
+      "David Vogt",
+      "Sreekrishnan Sankarnarayanan",
+      "Aaron Rakers",
+      "Atif Malik",
+      "Richard Kramer"
+    ]
+  },
+  {
+    "header": {
+      "ticker": "AAPL",
+      "fiscal_year": 2025,
+      "quarter": 3,
+      "date": "2025-07-31",
+      "total_word_count": 8001,
+      "source": "roic.ai"
+    },
+    "segment_split": {
+      "prepared_remarks_words": 2263,
+      "qa_words": 5738,
+      "prepared_pct": 28
+    },
+    "speaker_map": {
+      "Suhasini Chandramouli": {
+        "role": "IR",
+        "total_words": 347,
+        "turns": 3
+      },
+      "Timothy D. Cook": {
+        "role": "CEO",
+        "total_words": 3661,
+        "turns": 16
+      },
+      "Kevan Parekh": {
+        "role": "CFO",
+        "total_words": 2057,
+        "turns": 9
+      },
+      "Operator": {
+        "role": "operator",
+        "total_words": 115,
+        "turns": 11
+      },
+      "Michael Ng": {
+        "role": "analyst",
+        "total_words": 124,
+        "turns": 2
+      },
+      "Erik William Richard Woodring": {
+        "role": "analyst",
+        "total_words": 213,
+        "turns": 2
+      },
+      "Benjamin Alexander Reitzes": {
+        "role": "analyst",
+        "total_words": 199,
+        "turns": 2
+      },
+      "Wamsi Mohan": {
+        "role": "analyst",
+        "total_words": 174,
+        "turns": 2
+      },
+      "Amit Jawaharlaz Daryanani": {
+        "role": "analyst",
+        "total_words": 150,
+        "turns": 2
+      },
+      "David Vogt": {
+        "role": "analyst",
+        "total_words": 201,
+        "turns": 2
+      },
+      "Krish Sankar": {
+        "role": "analyst",
+        "total_words": 167,
+        "turns": 2
+      },
+      "Samik Chatterjee": {
+        "role": "analyst",
+        "total_words": 207,
+        "turns": 2
+      },
+      "Aaron Christopher Rakers": {
+        "role": "analyst",
+        "total_words": 140,
+        "turns": 1
+      },
+      "Atif Malik": {
+        "role": "analyst",
+        "total_words": 116,
+        "turns": 2
+      }
+    },
+    "key_numbers_count": 30,
+    "guidance_count": 14,
+    "guidance_with_numbers": 6,
+    "qa_topics_count": 10,
+    "key_numbers_mentioned": [
+      {
+        "raw_value": "$94 billion",
+        "context": "oining the call. Today, we are proud to report a June quarter revenue record of $94 billion, up 10% from a year ago, which was bett"
+      },
+      {
+        "raw_value": "$44.6 billion",
+        "context": "ils about our results for the quarter, starting with iPhone. iPhone revenue was $44.6 billion, up 13% from a year ago, and we set a J"
+      },
+      {
+        "raw_value": "$8 billion",
+        "context": "where to enjoy this fall. In Mac, we had another strong quarter with revenue of $8 billion, up 15% year-over-year, largely driven"
+      },
+      {
+        "raw_value": "$6.6 billion",
+        "context": "l new ways to stay connected and productive. For iPad, June quarter revenue was $6.6 billion. Our incredibly versatile iPad lineup b"
+      },
+      {
+        "raw_value": "$7.4 billion",
+        "context": "these updates to life. Turning to Wearables, Home and Accessories. Revenue was $7.4 billion, and we saw a June quarter record for u"
+      },
+      {
+        "raw_value": "$27.4 billion",
+        "context": "g such a profound impact. Turning to Services. Revenue for the June quarter was $27.4 billion, up 13% from a year ago and an all-time"
+      },
+      {
+        "raw_value": "$0.5 billion",
+        "context": "s educate people on features their app support. This month, we also announced a $0.5 billion commitment with MP Materials to strengt"
+      },
+      {
+        "raw_value": "$500 billion",
+        "context": "which we announced earlier this year. Over the next 4 years, Apple is investing $500 billion in the U.S., driving innovation and cre"
+      },
+      {
+        "raw_value": "$800 million",
+        "context": "et me provide some color there. For the June quarter, we incurred approximately $800 million of tariff-related costs. For the Septem"
+      },
+      {
+        "raw_value": "$1.1 billion",
+        "context": "f the quarter and no new tariffs are added, we estimate the impact to add about $1.1 billion to our costs. This estimate should not"
+      }
+    ],
+    "management_guidance": [
+      {
+        "sentence": "Today, we are proud to report a June quarter revenue record of $94 billion, up 10% from a year ago, which was better than we expected.",
+        "has_specific_number": true,
+        "word_count": 26
+      },
+      {
+        "sentence": "Company gross margin was 46.5% at the high end of our guidance range and down 60 basis points sequentially, primarily driven by approximately $800 million in tariff-related costs Tim mentioned earlier.",
+        "has_specific_number": true,
+        "word_count": 31
+      },
+      {
+        "sentence": "We expect gross margin to be between 46% and 47%, which includes the estimated impact of the $1.1 billion tariff-related costs that Tim referred to earlier.",
+        "has_specific_number": true,
+        "word_count": 26
+      },
+      {
+        "sentence": "We expect operating expenses to be between $15.6 billion and $15.8 billion.",
+        "has_specific_number": true,
+        "word_count": 12
+      },
+      {
+        "sentence": "We expect OI&E to be around negative $25 million, excluding any potential impact from the mark-to-market of minority investments and our tax rate to be around 17%.",
+        "has_specific_number": true,
+        "word_count": 27
+      },
+      {
+        "sentence": "And so that's just a reminder of where things are and what we assumed as we calculated the projection of $1.1 billion that's in our outlook color.",
+        "has_specific_number": true,
+        "word_count": 27
+      }
+    ],
+    "qa_analyst_names": [
+      "Michael Ng",
+      "Erik William Richard Woodring",
+      "Benjamin Alexander Reitzes",
+      "Wamsi Mohan",
+      "Amit Jawaharlaz Daryanani",
+      "David Vogt",
+      "Krish Sankar",
+      "Samik Chatterjee",
+      "Aaron Christopher Rakers",
+      "Atif Malik"
+    ]
+  },
+  {
+    "header": {
+      "ticker": "AAPL",
+      "fiscal_year": 2025,
+      "quarter": 2,
+      "date": "2025-05-01",
+      "total_word_count": 8024,
+      "source": "roic.ai"
+    },
+    "segment_split": {
+      "prepared_remarks_words": 1974,
+      "qa_words": 6050,
+      "prepared_pct": 25
+    },
+    "speaker_map": {
+      "Suhasini Chandramouli": {
+        "role": "IR",
+        "total_words": 438,
+        "turns": 12
+      },
+      "Tim Cook": {
+        "role": "CEO",
+        "total_words": 3784,
+        "turns": 22
+      },
+      "Kevan Parekh": {
+        "role": "CFO",
+        "total_words": 1615,
+        "turns": 11
+      },
+      "Operator": {
+        "role": "operator",
+        "total_words": 145,
+        "turns": 11
+      },
+      "Erik Woodring": {
+        "role": "analyst",
+        "total_words": 212,
+        "turns": 3
+      },
+      "Ben Reitzes": {
+        "role": "analyst",
+        "total_words": 208,
+        "turns": 3
+      },
+      "Michael Ng": {
+        "role": "analyst",
+        "total_words": 167,
+        "turns": 3
+      },
+      "Amit Daryanani": {
+        "role": "analyst",
+        "total_words": 169,
+        "turns": 3
+      },
+      "Wamsi Mohan": {
+        "role": "analyst",
+        "total_words": 162,
+        "turns": 3
+      },
+      "David Vogt": {
+        "role": "analyst",
+        "total_words": 193,
+        "turns": 3
+      },
+      "Samik Chatterjee": {
+        "role": "analyst",
+        "total_words": 211,
+        "turns": 3
+      },
+      "Krish Sankar": {
+        "role": "analyst",
+        "total_words": 194,
+        "turns": 3
+      },
+      "Richard Kramer": {
+        "role": "analyst",
+        "total_words": 216,
+        "turns": 3
+      },
+      "Aaron Rakers": {
+        "role": "analyst",
+        "total_words": 149,
+        "turns": 3
+      }
+    },
+    "key_numbers_count": 30,
+    "guidance_count": 12,
+    "guidance_with_numbers": 5,
+    "qa_topics_count": 10,
+    "key_numbers_mentioned": [
+      {
+        "raw_value": "$500 billion",
+        "context": "including here in the United States, where we recently announced plans to spend $500 billion over the next four years. We're going t"
+      },
+      {
+        "raw_value": "$46.8 billion",
+        "context": "50 states. Now I'll turn to products, starting with iPhone. iPhone revenue was $46.8 billion, up 2% from a year ago. During the quar"
+      },
+      {
+        "raw_value": "$7.9 billion",
+        "context": "ger displays, an advanced camera system and a beautiful design. Mac revenue was $7.9 billion, 7% higher year-over-year, another grea"
+      },
+      {
+        "raw_value": "$6.4 billion",
+        "context": "rs stay focused and get more done. Turning to iPad. Revenue for the quarter was $6.4 billion, up 15% from a year ago, another strong"
+      },
+      {
+        "raw_value": "$7.5 billion",
+        "context": "nto polished illustrations. Across Wearables, Home and Accessories, revenue was $7.5 billion, down 5% from a year ago. From walking"
+      },
+      {
+        "raw_value": "$26.6 billion",
+        "context": "ar. Let's now turn to Services, where we achieved an all-time revenue record of $26.6 billion, up 12% from a year ago with strong per"
+      },
+      {
+        "raw_value": "$900 million",
+        "context": "ance of the quarter and no new tariffs are added, we estimate the impact to add $900 million to our costs. This estimate should not"
+      },
+      {
+        "raw_value": "5%",
+        "context": "hanks for joining the call. Today, we are reporting 95.4 billion in revenue, up 5% from a year ago and at the high end of"
+      },
+      {
+        "raw_value": "8%",
+        "context": "t the high end of the range we provided last quarter. Diluted EPS was $1.65, up 8% year-over-year and a March quarter reco"
+      },
+      {
+        "raw_value": "12%",
+        "context": "d a March quarter record. Services achieved an all-time revenue record, growing 12% compared to the prior year. We also set"
+      }
+    ],
+    "management_guidance": [
+      {
+        "sentence": "During calendar year 2025, we expect to source more than 19 billion chips from a dozen states, including tens of millions of advanced chips being made in Arizona this year.",
+        "has_specific_number": true,
+        "word_count": 30
+      },
+      {
+        "sentence": "Company gross margin was 47.1%, in the middle of our guidance range and up 20 basis points sequentially primarily driven by favorable mix.",
+        "has_specific_number": true,
+        "word_count": 23
+      },
+      {
+        "sentence": "We expect gross margin to be between 45.5% and 46.5%, which includes the estimated impact of the $900 million of tariff-related costs that Tim referred to earlier.",
+        "has_specific_number": true,
+        "word_count": 27
+      },
+      {
+        "sentence": "We expect operating expenses to be between $15.3 billion and $15.5 billion.",
+        "has_specific_number": true,
+        "word_count": 12
+      },
+      {
+        "sentence": "We expect OI&E to be around negative $300 million, excluding any potential impact from the mark-to-market of minority investments and our tax rate to be around 16%.",
+        "has_specific_number": true,
+        "word_count": 27
+      }
+    ],
+    "qa_analyst_names": [
+      "Erik Woodring",
+      "Ben Reitzes",
+      "Michael Ng",
+      "Amit Daryanani",
+      "Wamsi Mohan",
+      "David Vogt",
+      "Samik Chatterjee",
+      "Krish Sankar",
+      "Richard Kramer",
+      "Aaron Rakers"
+    ]
+  },
+  {
+    "header": {
+      "ticker": "AAPL",
+      "fiscal_year": 2025,
+      "quarter": 1,
+      "date": "2025-01-30",
+      "total_word_count": 7890,
+      "source": "roic.ai"
+    },
+    "segment_split": {
+      "prepared_remarks_words": 3069,
+      "qa_words": 4821,
+      "prepared_pct": 39
+    },
+    "speaker_map": {
+      "Suhasini Chandramouli": {
+        "role": "IR",
+        "total_words": 419,
+        "turns": 13
+      },
+      "Tim Cook": {
+        "role": "CEO",
+        "total_words": 3286,
+        "turns": 25
+      },
+      "Kevan Parekh": {
+        "role": "CFO",
+        "total_words": 2064,
+        "turns": 7
+      },
+      "Operator": {
+        "role": "operator",
+        "total_words": 158,
+        "turns": 12
+      },
+      "Erik Woodring": {
+        "role": "analyst",
+        "total_words": 212,
+        "turns": 4
+      },
+      "Ben Reitzes": {
+        "role": "analyst",
+        "total_words": 237,
+        "turns": 3
+      },
+      "Michael Ng": {
+        "role": "analyst",
+        "total_words": 150,
+        "turns": 4
+      },
+      "Amit Daryanani": {
+        "role": "analyst",
+        "total_words": 175,
+        "turns": 2
+      },
+      "Wamsi Mohan": {
+        "role": "analyst",
+        "total_words": 162,
+        "turns": 3
+      },
+      "Samik Chatterjee": {
+        "role": "analyst",
+        "total_words": 206,
+        "turns": 3
+      },
+      "David Vogt": {
+        "role": "analyst",
+        "total_words": 200,
+        "turns": 3
+      },
+      "Krish Sankar": {
+        "role": "analyst",
+        "total_words": 140,
+        "turns": 3
+      },
+      "Richard Kramer": {
+        "role": "analyst",
+        "total_words": 164,
+        "turns": 3
+      },
+      "Atif Malik": {
+        "role": "analyst",
+        "total_words": 85,
+        "turns": 3
+      },
+      "Ben Bollin": {
+        "role": "analyst",
+        "total_words": 64,
+        "turns": 2
+      }
+    },
+    "key_numbers_count": 30,
+    "guidance_count": 11,
+    "guidance_with_numbers": 6,
+    "qa_topics_count": 11,
+    "key_numbers_mentioned": [
+      {
+        "raw_value": "$124.3 billion",
+        "context": "cal community. Now turning to the quarter. Today, Apple is reporting revenue of $124.3 billion for the December quarter, up 4% from a"
+      },
+      {
+        "raw_value": "$100 billion",
+        "context": "we achieved an all-time revenue record, and in the past year, we've seen nearly $100 billion in revenue from our services business."
+      },
+      {
+        "raw_value": "$69.1 billion",
+        "context": "to our results for the quarter, starting with iPhone. iPhone revenue came in at $69.1 billion, reaching all-time iPhone revenue recor"
+      },
+      {
+        "raw_value": "$9 billion",
+        "context": "a system so advanced it can turn moments into masterpieces. In Mac, revenue was $9 billion for the December quarter, 16% higher ye"
+      },
+      {
+        "raw_value": "$8.1 billion",
+        "context": "of this is enabled by the unparalleled power of Apple Silicon. iPad revenue was $8.1 billion, up 15% from a year ago, driven by stro"
+      },
+      {
+        "raw_value": "$11.7 billion",
+        "context": "nd enthusiasm for our lineup. Wearables home and accessories revenue came in at $11.7 billion. With its most advanced display yet and"
+      },
+      {
+        "raw_value": "$26.3 billion",
+        "context": "movie Wicked to life. Turning to services, we set an all-time revenue record of $26.3 billion for the December quarter, growing 14% f"
+      },
+      {
+        "raw_value": "$124.3 billion",
+        "context": "pleased to report an all-time high for revenue with December quarter revenue of $124.3 billion, up 4% year-over-year. We achieved all-"
+      },
+      {
+        "raw_value": "$98 billion",
+        "context": "Pacific and grew in the vast majority of markets we track. Products revenue was $98 billion, up 2% year-over-year, driven by growth"
+      },
+      {
+        "raw_value": "$26.3 billion",
+        "context": "ver 2.35 billion active devices. Services revenue reached an all-time record of $26.3 billion, up 14% year-over-year. We grew in ever"
+      }
+    ],
+    "management_guidance": [
+      {
+        "sentence": "Company gross margin was 46.9% at the high-end of our guidance range and up 70 basis points sequentially, primarily driven by favorable mix.",
+        "has_specific_number": true,
+        "word_count": 23
+      },
+      {
+        "sentence": "Operating expenses of $15.4 billion landed at the midpoint of our guidance range and up 7% year-over-year.",
+        "has_specific_number": true,
+        "word_count": 17
+      },
+      {
+        "sentence": "We expect gross margin to be between 46.5% and 47.5%.",
+        "has_specific_number": true,
+        "word_count": 10
+      },
+      {
+        "sentence": "We expect operating expenses to be between $15.1 billion and $15.3 billion.",
+        "has_specific_number": true,
+        "word_count": 12
+      },
+      {
+        "sentence": "We expect OI&E to be around negative $300 million, excluding any potential impact from the mark-to-market of minority investments, and our tax rate to be around 16%.",
+        "has_specific_number": true,
+        "word_count": 27
+      },
+      {
+        "sentence": "And I think our guidance takes into consideration what we think we're going to land from a company standpoint of 46.5% to 47.5%, which again, we think is a strong guide.",
+        "has_specific_number": true,
+        "word_count": 31
+      }
+    ],
+    "qa_analyst_names": [
+      "Erik Woodring",
+      "Ben Reitzes",
+      "Michael Ng",
+      "Amit Daryanani",
+      "Wamsi Mohan",
+      "Samik Chatterjee",
+      "David Vogt",
+      "Krish Sankar",
+      "Richard Kramer",
+      "Atif Malik",
+      "Ben Bollin"
+    ]
+  },
+  {
+    "header": {
+      "ticker": "AAPL",
+      "fiscal_year": 2024,
+      "quarter": 4,
+      "date": "2024-10-31",
+      "total_word_count": 7926,
+      "source": "roic.ai"
+    },
+    "segment_split": {
+      "prepared_remarks_words": 1937,
+      "qa_words": 5989,
+      "prepared_pct": 24
+    },
+    "speaker_map": {
+      "Suhasini Chandramouli": {
+        "role": "IR",
+        "total_words": 447,
+        "turns": 12
+      },
+      "Tim Cook": {
+        "role": "CEO",
+        "total_words": 3136,
+        "turns": 18
+      },
+      "Luca Maestri": {
+        "role": "CFO",
+        "total_words": 2163,
+        "turns": 10
+      },
+      "Operator": {
+        "role": "operator",
+        "total_words": 150,
+        "turns": 12
+      },
+      "Michael Ng": {
+        "role": "analyst",
+        "total_words": 157,
+        "turns": 3
+      },
+      "Erik Woodring": {
+        "role": "analyst",
+        "total_words": 257,
+        "turns": 4
+      },
+      "Ben Reitzes": {
+        "role": "analyst",
+        "total_words": 239,
+        "turns": 3
+      },
+      "Amit Daryanani": {
+        "role": "analyst",
+        "total_words": 195,
+        "turns": 3
+      },
+      "David Vogt": {
+        "role": "analyst",
+        "total_words": 264,
+        "turns": 3
+      },
+      "Wamsi Mohan": {
+        "role": "analyst",
+        "total_words": 155,
+        "turns": 4
+      },
+      "Krish Sankar": {
+        "role": "analyst",
+        "total_words": 146,
+        "turns": 4
+      },
+      "Samik Chatterjee": {
+        "role": "analyst",
+        "total_words": 226,
+        "turns": 3
+      },
+      "Richard Kramer": {
+        "role": "analyst",
+        "total_words": 176,
+        "turns": 3
+      },
+      "Atif Malik": {
+        "role": "analyst",
+        "total_words": 61,
+        "turns": 1
+      }
+    },
+    "key_numbers_count": 30,
+    "guidance_count": 15,
+    "guidance_with_numbers": 4,
+    "qa_topics_count": 10,
+    "key_numbers_mentioned": [
+      {
+        "raw_value": "$94.9 billion",
+        "context": "everyone, and thanks for joining the call. Today, Apple is reporting revenue of $94.9 billion, a September quarter record and up 6% f"
+      },
+      {
+        "raw_value": "$46.2 billion",
+        "context": "arter, beginning with iPhone. iPhone revenues set a September quarter record of $46.2 billion, up 6% from a year ago, with growth in"
+      },
+      {
+        "raw_value": "$7.7 billion",
+        "context": "quality mics, all with a huge leap in battery life. Turning to Mac, revenue was $7.7 billion, up 2% from a year ago. Just this week,"
+      },
+      {
+        "raw_value": "$7 billion",
+        "context": "dible, mighty new Mac mini, our first-ever carbon-neutral Mac. iPad revenue was $7 billion, 8% higher year-over-year. iPad is unli"
+      },
+      {
+        "raw_value": "$9 billion",
+        "context": "e with the M4-powered iPad Pro. In Wearables, Home and Accessories, revenue was $9 billion, down 3% from a year ago. During the qu"
+      },
+      {
+        "raw_value": "$25 billion",
+        "context": "he UAE. As I mentioned earlier, Services achieved an all-time revenue record of $25 billion, up 12% from a year ago, and with all-t"
+      },
+      {
+        "raw_value": "6%",
+        "context": "Apple is reporting revenue of $94.9 billion, a September quarter record and up 6% from a year ago. iPhone grew in every g"
+      },
+      {
+        "raw_value": "12%",
+        "context": "evenue record for the category, and Services set an all-time revenue record, up 12% year-over-year. We also set September q"
+      },
+      {
+        "raw_value": "6%",
+        "context": "ith iPhone. iPhone revenues set a September quarter record of $46.2 billion, up 6% from a year ago, with growth in every g"
+      },
+      {
+        "raw_value": "2%",
+        "context": "with a huge leap in battery life. Turning to Mac, revenue was $7.7 billion, up 2% from a year ago. Just this week, we bro"
+      }
+    ],
+    "management_guidance": [
+      {
+        "sentence": "Company gross margin was 46.2%, near the high end of our guidance range.",
+        "has_specific_number": true,
+        "word_count": 13
+      },
+      {
+        "sentence": "We expect gross margin to be between 46% and 47%.",
+        "has_specific_number": true,
+        "word_count": 10
+      },
+      {
+        "sentence": "We expect OpEx to be between $15.3 billion and $15.5 billion.",
+        "has_specific_number": true,
+        "word_count": 11
+      },
+      {
+        "sentence": "We expect OI&E to be around negative $250 million, excluding any potential impact from the mark to market of minority investments.",
+        "has_specific_number": true,
+        "word_count": 21
+      }
+    ],
+    "qa_analyst_names": [
+      "Michael Ng",
+      "Erik Woodring",
+      "Ben Reitzes",
+      "Amit Daryanani",
+      "David Vogt",
+      "Wamsi Mohan",
+      "Krish Sankar",
+      "Samik Chatterjee",
+      "Richard Kramer",
+      "Atif Malik"
+    ]
+  },
+  {
+    "header": {
+      "ticker": "AAPL",
+      "fiscal_year": 2024,
+      "quarter": 3,
+      "date": "2024-08-01",
+      "total_word_count": 7969,
+      "source": "roic.ai"
+    },
+    "segment_split": {
+      "prepared_remarks_words": 1758,
+      "qa_words": 6211,
+      "prepared_pct": 22
+    },
+    "speaker_map": {
+      "Suhasini Chandramouli": {
+        "role": "IR",
+        "total_words": 398,
+        "turns": 12
+      },
+      "Tim Cook": {
+        "role": "CEO",
+        "total_words": 3006,
+        "turns": 16
+      },
+      "Luca Maestri": {
+        "role": "CFO",
+        "total_words": 2566,
+        "turns": 8
+      },
+      "Operator": {
+        "role": "operator",
+        "total_words": 144,
+        "turns": 11
+      },
+      "Erik Woodring": {
+        "role": "analyst",
+        "total_words": 198,
+        "turns": 3
+      },
+      "Ben Reitzes": {
+        "role": "analyst",
+        "total_words": 132,
+        "turns": 3
+      },
+      "Mike Ng": {
+        "role": "analyst",
+        "total_words": 121,
+        "turns": 3
+      },
+      "Amit Daryanani": {
+        "role": "analyst",
+        "total_words": 168,
+        "turns": 2
+      },
+      "Wamsi Mohan": {
+        "role": "analyst",
+        "total_words": 202,
+        "turns": 2
+      },
+      "Krish Sankar": {
+        "role": "analyst",
+        "total_words": 169,
+        "turns": 3
+      },
+      "David Vogt": {
+        "role": "analyst",
+        "total_words": 256,
+        "turns": 3
+      },
+      "Atif Malik": {
+        "role": "analyst",
+        "total_words": 140,
+        "turns": 3
+      },
+      "Samik Chatterjee": {
+        "role": "analyst",
+        "total_words": 187,
+        "turns": 3
+      },
+      "Richard Kramer": {
+        "role": "analyst",
+        "total_words": 139,
+        "turns": 3
+      }
+    },
+    "key_numbers_count": 30,
+    "guidance_count": 15,
+    "guidance_with_numbers": 5,
+    "qa_topics_count": 10,
+    "key_numbers_mentioned": [
+      {
+        "raw_value": "$85.8 billion",
+        "context": "oining the call. Today, Apple is reporting a new June quarter revenue record of $85.8 billion, up 5% from a year ago and better than"
+      },
+      {
+        "raw_value": "$39.3 billion",
+        "context": "e detail in our June quarter results, beginning with iPhone. iPhone revenue was $39.3 billion, down 1% year-over-year. On a constant"
+      },
+      {
+        "raw_value": "$7 billion",
+        "context": "Pro and Pro Max, offering a transformative set of capabilities. Mac revenue was $7 billion, up 2% from a year ago. Customers are l"
+      },
+      {
+        "raw_value": "$7.2 billion",
+        "context": "ntinue to advance protections across our products. Turning to iPad, revenue was $7.2 billion, 24% higher year-over-year. During the"
+      },
+      {
+        "raw_value": "$8.1 billion",
+        "context": "ilities of Apple Intelligence. In wearables, home, and accessories, revenue was $8.1 billion, down 2% from a year ago. Apple Watch i"
+      },
+      {
+        "raw_value": "$24.2 billion",
+        "context": "work. As I mentioned earlier, in services, we set an all-time revenue record of $24.2 billion with paid subscriptions climbing to an"
+      },
+      {
+        "raw_value": "5%",
+        "context": "oday, Apple is reporting a new June quarter revenue record of $85.8 billion, up 5% from a year ago and better than we had"
+      },
+      {
+        "raw_value": "14%",
+        "context": "nes, and Thailand. And we set an all-time revenue record in services which grew 14%. At our Worldwide Developers Conference"
+      },
+      {
+        "raw_value": "1%",
+        "context": "quarter results, beginning with iPhone. iPhone revenue was $39.3 billion, down 1% year-over-year. On a constant currency"
+      },
+      {
+        "raw_value": "2%",
+        "context": ", offering a transformative set of capabilities. Mac revenue was $7 billion, up 2% from a year ago. Customers are loving t"
+      }
+    ],
+    "management_guidance": [
+      {
+        "sentence": "Company gross margin was 46.3% near the high end of our guidance range and down 30 basis points sequentially driven by a different mix within products which was partially offset by a favorable mix shift towards services and cost savings.",
+        "has_specific_number": true,
+        "word_count": 40
+      },
+      {
+        "sentence": "We expect gross margin to be between 45.5% and 46.5%.",
+        "has_specific_number": true,
+        "word_count": 10
+      },
+      {
+        "sentence": "We expect OpEx to be between $14.2 billion and $14.4 billion.",
+        "has_specific_number": true,
+        "word_count": 11
+      },
+      {
+        "sentence": "We expect OI&E to be around negative $50 million, excluding any potential impact from the mark to market of minority investments, and our tax rate to be around 16.5%.",
+        "has_specific_number": true,
+        "word_count": 29
+      },
+      {
+        "sentence": "As we go into the September quarter, we are guiding 45.5% to 46.5%, which is kind of within the guidance that we provided last quarter.",
+        "has_specific_number": true,
+        "word_count": 25
+      }
+    ],
+    "qa_analyst_names": [
+      "Erik Woodring",
+      "Ben Reitzes",
+      "Mike Ng",
+      "Amit Daryanani",
+      "Wamsi Mohan",
+      "Krish Sankar",
+      "David Vogt",
+      "Atif Malik",
+      "Samik Chatterjee",
+      "Richard Kramer"
+    ]
+  }
+]

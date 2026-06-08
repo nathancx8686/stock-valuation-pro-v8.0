@@ -1,276 +1,434 @@
-# Steps 13-16: Multi-Model Valuation & Target Price
+# STEPS 13-16 — MULTI-MODEL VALUATION & TARGET PRICE
+# Pipeline Position: Steps 13-16 of 18 (Valuation)
+# Version: v10.0
+# Architecture: DUAL-TRACK (LLM fills Parameter Sheet → Python valuation_engine.py computes → LLM interprets)
 
-<instructions>
-Apply 2-3 valuation models (PE, DCF, EV/EBITDA) to derive target prices, compare results, and calculate a weighted target. The target price MUST pass sanity check before finalization.
+---
 
-> **IMPORTANT**: PE valuation must follow `executors/pe-valuation-framework.md` SECTION 5-7.
-> All PE-related rules (dynamic PE, 5-anchor validation, dual-path GAAP/Non-GAAP) are defined there.
+## EXECUTION CONTRACT
 
-**Hard Rules:**
-- Don't directly carry current PE to target year — recompute based on FY+5 growth rate
-- Terminal PE from WACC is a direction guide only, not a direct target
-- PE must vary by forecast year (per PE Framework SECTION 5.1: "禁止对所有预测年份使用同一个PE倍数")
-- Each year's PE must be derived via 5-factor adjustment: growth decay + interest rate + margin quality + moat + industry sentiment
-- Must execute dual-path valuation: Non-GAAP path AND GAAP path, divergence >15% requires explanation
-- Must pass 5-anchor validation before finalizing target price (per PE Framework SECTION 6)
-- Must state 10-year US Treasury rate assumption explicitly
-</instructions>
+DATA INPUTS THIS CALL:
+  1. HANDOFF_STEP13_PRE → company_type, model_weights, pe_percentiles, peers,
+                          gaap_nongaap_ratio_historical, pe_anchor_range
+  2. HANDOFF_STEP9_12   → base/bear/bull: gaap_eps_array, nongaap_eps_array,
+                          strict_fcf_array_B, ebitda_array_B, ending_shares_array_M,
+                          revenue arrays, dividend_per_share_fy5e
+  3. HANDOFF_STEP12_5   → wacc, ke, terminal_growth_rate, implied_terminal_pe
+  4. HANDOFF_STEP5      → revenue_ttm_B, pe percentiles, gaap_nongaap_ratio
+  5. HANDOFF_STEP6      → cash, total_debt (for DCF equity bridge)
+  6. forecast_output.json → full 5yr forecast from forecast_engine.py
+  7. Current stock price  → from market data or cache
+  8. 10-Year US Treasury  → current risk-free rate
 
-<data_inputs>
-- Company type & valuation method priority (from Step 13 前置)
-- FY+5 forecast: Revenue, GAAP/Non-GAAP EPS, Strict FCF, EBITDA, share count (from Steps 9-12b)
-- WACC and implied terminal PE (from Step 12.5)
-- Current price, historical PE range (from Step 0/5)
-- Peer valuation multiples (from Step 13 前置)
-- Balance sheet: cash, debt (from Step 6)
-</data_inputs>
+FORBIDDEN:
+  - LLM performing ANY arithmetic (all math is in valuation_engine.py)
+  - Inventing EPS/FCF/EBITDA numbers (MUST read from forecast_output.json)
+  - Using a single PE for all 5 forecast years
+  - Mixing GAAP PE × Non-GAAP EPS (or reverse)
+  - Skipping any of the 5 sanity anchors
+  - Outputting target price without stating 10yr UST assumption
+  - Using EV/EBITDA multiple derived from PE (must be independent)
 
-<analysis_steps>
+OUTPUT CONTRACT:
+  → 1 Valuation Parameter Sheet (LLM fills → saved as JSON)
+  → 1 valuation_engine.py execution (Python computes all models + gates)
+  → 1 Interpretive Report (LLM reads valuation_output.json verbatim)
+  → 1 HANDOFF_STEP13_16 JSON
 
-## Step 13a: PE-Based Valuation (Dynamic Framework)
+---
 
-> Follows `executors/pe-valuation-framework.md` SECTION 5-6.
+## TOKEN-LEVEL FORMAT LOCK
 
-### State Interest Rate Assumption (MANDATORY)
+BEFORE generating output, confirm internally:
+  LOCK-13-1: EPS values in tables match forecast_output.json exactly (not re-estimated)?
+  LOCK-13-2: PE anchors decline as growth decelerates (monotonic compression)?
+  LOCK-13-3: 10yr UST rate explicitly stated with source and date?
+  LOCK-13-4: EV/EBITDA multiple has independent justification (not derived from PE)?
+  LOCK-13-5: Cash and debt from HANDOFF_STEP6 (not invented)?
+  LOCK-13-6: All 5+1 sanity gates reported with PASS/FAIL?
+  LOCK-13-7: Dual-path PE divergence checked (GAAP path vs Non-GAAP path)?
+  LOCK-13-8: Target price has both nominal and PV (present value) versions?
 
-1. **State** current 10-year US Treasury yield used for analysis: ____%
-   - If UST > 4.5%: apply -5% to -10% PE adjustment for high-valuation tech
-   - If UST > 5.0%: apply -10% to -20% PE adjustment
+ALL 8 must = YES. If any = NO → fix before proceeding.
 
-### Build Historical Growth-to-PE Mapping
+---
 
-2. **Extract** from historical data: at what growth rate did the market give what PE?
+## ANTI-DRIFT RULES
 
-| Fiscal Year | Revenue YoY % | Non-GAAP PE | GAAP PE | Context |
-|------------|--------------|------------|---------|---------|
-| FY-3 | +X% | Xx | Xx | |
-| FY-2 | +X% | Xx | Xx | |
-| FY-1 | +X% | Xx | Xx | |
-| FY0 | +X% | Xx | Xx | |
+RULE-1 (Zero LLM Arithmetic):
+  LLM fills the VALUATION PARAMETER SHEET (qualitative judgments → PE anchors, multiples).
+  Python valuation_engine.py computes ALL derived values:
+    DCF per share, PE target prices, EV/EBITDA targets, blended target,
+    scenario returns, sanity gate pass/fail, TAM cap enforcement.
+  LLM must NEVER compute target price = EPS × PE manually.
+  LLM reads valuation_output.json and reports numbers VERBATIM.
 
-### Dynamic PE Derivation — Per-Year 5-Factor Adjustment
+RULE-2 (Data Chain Integrity):
+  Every EPS, FCF, EBITDA, and share count used in valuation MUST come from
+  forecast_output.json (output of forecast_engine.py).
+  Cross-check: forecast_output.json → base_case → FY+1E → gaap_eps MUST match
+  the number shown in TABLE 12.
+  If any number differs → STOP and investigate. Do not proceed with mismatched data.
 
-3. **For each forecast year (FY+1E through FY+5E)**, derive PE individually:
+RULE-3 (PE Compression Path):
+  PE anchors MUST decline as growth decelerates (unless growth re-accelerates).
+  Each year's PE anchor must have a 1-sentence justification referencing:
+    growth rate → historical percentile mapping → adjustments.
+  The 5-factor framework (growth decay, interest rate, margin, moat, cycle) is the
+  REASONING TOOL for setting PE anchors, not a formula the engine runs.
+
+RULE-4 (Independent EV/EBITDA Multiple):
+  EV/EBITDA target multiple MUST come from one of:
+    (a) Company's own 5-year historical median EV/EBITDA
+    (b) Peer group median EV/EBITDA
+    (c) Industry standard range
+  It must NOT be: PE multiple × some conversion factor.
+
+RULE-5 (Low-Base Distortion):
+  If FY0 GAAP EPS < $0.10 (near-zero or negative), the engine automatically
+  flags this as "Turnaround" and suppresses percentage growth display.
+  LLM must NOT write "EPS grew 4600%" — use absolute delta description instead.
+
+---
+
+## LAYER 1: VALUATION PARAMETER SHEET (LLM fills)
+
+The LLM fills this parameter sheet using HANDOFF data and qualitative judgment.
+Save as `cache/{TICKER}/{ticker}_valuation_params.json`.
+
+```json
+{
+  "_comment": "{TICKER} Valuation Parameter Sheet for valuation_engine.py — v10.0",
+  "_date": "YYYY-MM-DD",
+  "_ticker": "{TICKER}",
+
+  "ticker": "{TICKER}",
+  "valuation_date": "YYYY-MM-DD",
+  "current_price": 0.00,
+
+  "company_type": 0,
+
+  "interest_rate_10yr_ust": 0.0,
+  "_ust_source": "Treasury.gov, dated YYYY-MM-DD",
+
+  "pe_percentiles": {
+    "p10": 0.0, "p25": 0.0, "p50": 0.0, "p75": 0.0, "p90": 0.0
+  },
+  "_pe_percentiles_source": "From HANDOFF_STEP5, 10yr cleaned GAAP PE",
+
+  "pe_base_anchors": [0.0, 0.0, 0.0, 0.0, 0.0],
+  "_pe_justification": {
+    "FY+1E": "Growth X% → P[XX] range. UST X% → adj. Moat stable. Net: XXx",
+    "FY+2E": "Growth decelerates to X% → P[XX]. Margin improving. Net: XXx",
+    "FY+3E": "Growth X% → P[XX]. Net: XXx",
+    "FY+4E": "Growth X% → P[XX]. Approaching mature. Net: XXx",
+    "FY+5E": "Growth X% → terminal. Net: XXx"
+  },
+
+  "pe_bull_premium": 1.10,
+  "pe_bear_discount": 0.85,
+  "_pe_scenario_note": "Bull: PE × 1.10 reflects upside catalyst. Bear: PE × 0.85 reflects downside risk.",
+
+  "gaap_nongaap_ratio_historical": 0.0,
+  "fy0_gaap_eps_ttm": 0.0,
+
+  "ev_ebitda_target_multiple": 0.0,
+  "_ev_ebitda_justification": "Source: [5yr median / peer median / industry]. Value: XXx",
+
+  "cash_B": 0.0,
+  "total_debt_B": 0.0,
+  "_cash_debt_source": "From HANDOFF_STEP6",
+
+  "wacc_pct": 0.0,
+  "ke_pct": 0.0,
+  "terminal_growth_pct": 0.0,
+  "_wacc_source": "From HANDOFF_STEP12_5",
+
+  "peers": [
+    {"name": "", "forward_pe": 0.0, "growth_pct": 0.0, "gm_pct": 0.0}
+  ],
+
+  "peg_ceiling": 1.8,
+  "_peg_note": "Default 1.8. Raise to 2.0-2.5 for structural inflection with justification.",
+
+  "tam_market_cap_ceiling_B": 10000,
+  "_tam_note": "Physical market cap limit. $5T for mega-cap tech, $10T absolute ceiling.",
+
+  "gdp_nominal_growth_pct": 4.5,
+
+  "model_weights_override": null
+}
+```
+
+### PE Anchor Derivation (5-Factor Framework)
+
+For each forecast year, LLM derives the PE anchor using:
 
 ```
 FY+[N]E PE Derivation:
-  Base anchor:      P50 historical GAAP PE = [X]x (from Step 5c)
-  Factor 1 - Growth decay:  FY+N growth [Y]% -> PE adjustment to [Z]x
-    (Reference: >30% = P60-P75 / 15-30% = P50-P65 / 8-15% = P35-P50 / 3-8% = P25-P40 / <3% = 15-18x)
-  Factor 2 - Interest rate:  10yr UST [R]% -> [+/-W]% adjustment
-  Factor 3 - Margin quality: [GM/NM/FCF trend] -> [+/-V]% adjustment
-  Factor 4 - Moat change:    [from Step 3 moat score] -> [+/-U]% adjustment
-  Factor 5 - Industry cycle:  [position] -> [+/-T]% adjustment
+  Base anchor:       P50 historical GAAP PE = [X]x (from HANDOFF_STEP5)
+  Factor 1 — Growth: FY+N growth [Y]% maps to P[XX] → PE [Z]x
+    (>30%=P60-P75 / 15-30%=P50-P65 / 8-15%=P35-P50 / 3-8%=P25-P40 / <3%=15-18x)
+  Factor 2 — Rate:   10yr UST [R]% → [±W]% adjustment
+    (<4%=0 / 4-4.5%=-3% / 4.5-5%=-7% / 5-5.5%=-15% / >5.5%=-20%)
+  Factor 3 — Margin:  [GM/NM trend] → [±V]% adjustment
+  Factor 4 — Moat:    [moat score change] → [±U]% adjustment
+  Factor 5 — Cycle:   [industry position] → [±T]% adjustment
   ─────────────────────────────
-  FY+NE target PE (base):      [final]x
-  FY+NE target PE (bull):      [final x 1.10]x
-  FY+NE target PE (bear):      [final x 0.85]x
+  FY+NE PE anchor = [final]x
 ```
 
-4. **Verify** PE compression path is monotonically decreasing if growth is decelerating.
+> **PE framework reference**: See `executors/pe-valuation-framework.md` SECTION 5-6 for full rules.
+> **10 death rules**: Never mix GAAP PE × Non-GAAP EPS, never single PE for all years, etc.
 
-### Dual-Path Target Price Calculation (MANDATORY)
+---
 
-5. **Path A (Non-GAAP)**: For each year: Non-GAAP EPS x Non-GAAP target PE = Target Price A
-6. **Path B (GAAP)**: For each year: GAAP EPS x GAAP target PE (adjusted by conversion ratio) = Target Price B
-7. **Compare**: If Path A and Path B diverge >15%, explain the source of divergence.
-8. **Primary target**: Use Path A as primary (analyst consensus is Non-GAAP based), Path B as validation.
+## LAYER 2: CALCULATION ENGINE (Python executes)
 
-### Year-by-Year Target Price Table (per PE Framework SECTION 7.1)
+After filling the parameter sheet, run:
 
-```
-| Year | GAAP EPS | Non-GAAP EPS | Target PE (base) | Target (base) | Target (bull) | Target (bear) | vs Current |
-|------|----------|-------------|-----------------|--------------|--------------|--------------|-----------|
-| FY+1E | $X.XX | $X.XX | XXx | $XXX | $XXX | $XXX | +/-X% |
-| FY+2E | $X.XX | $X.XX | XXx | $XXX | $XXX | $XXX | +/-X% |
-| FY+3E | $X.XX | $X.XX | XXx | $XXX | $XXX | $XXX | +/-X% |
-| FY+4E | $X.XX | $X.XX | XXx | $XXX | $XXX | $XXX | +/-X% |
-| FY+5E | $X.XX | $X.XX | XXx | $XXX | $XXX | $XXX | +/-X% |
+```bash
+python valuation_engine.py cache/{TICKER}/{ticker}_valuation_params.json \
+                           cache/{TICKER}/{ticker}_forecast_params_forecast_output.json
 ```
 
-<guidelines>
-- **PE compression is the norm**: As growth decelerates, PE typically compresses. Each year must show this.
-- **Never use a single PE for all years**: The 5-factor derivation must be done per year.
-- **Interest rates matter**: State the UST assumption. If you don't, the analysis is incomplete.
-- **Cross-validate with peers**: After deriving your PE, compare to peer Forward PE for sanity.
-- **Growth-to-PE is convex**: Going from 10% to 20% growth adds more PE than 30% to 40%.
-</guidelines>
+The engine computes:
+1. **PE Model** — Per-year: Non-GAAP EPS × PE anchor = target price (+ GAAP dual-path check)
+2. **DCF Model** — PV(5yr Strict FCF) + PV(Terminal Value) → equity per share
+3. **EV/EBITDA Model** — EBITDA × multiple → EV → equity per share
+4. **Blending** — Company-type weights → blended 12-month target
+5. **Sanity Gates** — 5 anchors + TAM cap + dual-PE audit → PASS/FAIL each
+6. **Scenarios** — Bull/Base/Bear 5-year targets using forecast bear/bull EPS
 
-## Step 13b: DCF Valuation
+Output saved to: `cache/{TICKER}/{ticker}_valuation_params_valuation_output.json`
 
-### Calculate PV of Projected FCF (Years 1-5)
+---
 
-11. **Discount** each year's Strict FCF using WACC:
+## LAYER 3: INTERPRETIVE REPORT (LLM reads output, adds qualitative context)
 
-| Year | FCF ($M) | Discount Factor 1/(1+WACC)^n | PV ($M) |
-|------|---------|------------------------------|---------|
-| FY+1 | | | |
-| FY+2 | | | |
-| FY+3 | | | |
-| FY+4 | | | |
-| FY+5 | | | |
-| **Sum** | | | **$XXX M** |
+After engine execution, LLM reads `valuation_output.json` and produces the report.
+ALL numbers come from the JSON — LLM adds ONLY qualitative commentary.
 
-### Calculate Terminal Value
+### What LLM DOES in this layer:
+- Explains WHY PE compression path makes sense given business trajectory
+- Provides forensic commentary if dual-PE divergence > 15%
+- Explains DCF terminal value sensitivity (TV is typically 70-80% of EV)
+- Interprets sanity gate failures and suggests whether target should be adjusted
+- Adds regime warning if structural inflection or cycle peak detected
+- Provides qualitative peer comparison context
 
-12. **Calculate**: `TV = FY+5 FCF × (1 + Terminal_Growth) / (WACC - Terminal_Growth)`
-13. **Discount** TV to present: `PV(TV) = TV / (1+WACC)^5`
+### What LLM does NOT do:
+- Any arithmetic
+- Adjust any number from the JSON
+- Skip any section of the output format
 
-### Calculate Per-Share Value
+---
 
-14. **Calculate**:
-```
-Enterprise Value = PV(Years 1-5) + PV(Terminal Value)
-Equity Value     = EV + Cash - Debt
-Value Per Share  = Equity Value / Diluted Shares
-```
+## OUTPUT FORMAT
 
-15. **Sanity check**: If DCF value is <50% of current price → terminal growth may be too conservative. If >3x current price → growth/WACC assumptions may be too aggressive.
-
-<guidelines>
-- **DCF is extremely sensitive to terminal value**: Often 70-80% of DCF value comes from terminal value. A 0.5% change in terminal growth or WACC can swing the result 20%+. Acknowledge this explicitly.
-- **Use DCF as validation, not primary valuation** for growth companies: DCF works best for stable cash flows. For high-growth companies, PE/EV models are usually more reliable.
-- **If DCF diverges significantly from PE model**: The assumptions are inconsistent. Either the PE target is too high, the DCF growth/WACC is too conservative, or both. Investigate before blending.
-</guidelines>
-
-## Step 13c: EV/EBITDA Valuation (Optional, for Validation)
-
-16. **Identify** peer EV/EBITDA multiples or use company's own historical range.
-17. **Calculate**: Target EV = FY+5 EBITDA × Target Multiple.
-18. **Convert**: Equity Value = EV + Cash - Debt. Per share = Equity / Shares.
-
-## Step 14: Multi-Model Comparison & Blending
-
-19. **Compare** all model results:
-
-| Model | Target Price | Methodology | Confidence | Weight |
-|-------|-------------|------------|------------|--------|
-| PE Model | $XXX | FY+5 EPS × Target PE | | % |
-| DCF Model | $XXX | PV of FCF + Terminal | | % |
-| EV/EBITDA | $XXX | FY+5 EBITDA × Multiple | | % |
-
-20. **Assign** weights based on company type:
-    - Growth companies: PE 50% + DCF 30% + EV/EBITDA 20%
-    - Stable companies: DCF 40% + PE 30% + EV/EBITDA 30%
-    - Adjust based on confidence in each model.
-
-21. **Calculate** weighted target price.
-22. **Assess** variance: <10% = high confidence, 10-20% = moderate, >20% = investigate.
-
-## Step 15: Five-Anchor Validation (CRITICAL)
-
-> Follows `executors/pe-valuation-framework.md` SECTION 6. All 5 anchors MUST pass.
-
-### Anchor 1: Historical Percentile Check
-23. **Verify** target PE's position in historical percentile channel (from Step 5c).
-    - Target PE = [X]x corresponds to P[Y] percentile
-    - Does this percentile match the fundamental outlook?
-
-### Anchor 2: PEG Validation
-24. **Calculate** PEG = Target PE / FY+2E EPS growth %
-    - Must be in 0.8-1.8 range for most companies
-    - If PEG > 2.0: must provide explicit justification (AI moat, monopoly, capital return)
-    - If PEG > 2.5: flag as high-risk and document why
-
-### Anchor 3: Peer Relative Valuation
-25. **Compare** target Forward PE to 2-3 closest peers:
-    - Peer A: [PE]x (growth [X]%, GM [Y]%)
-    - Peer B: [PE]x (growth [X]%, GM [Y]%)
-    - Premium/discount vs peers: [+/-Z]%
-    - Is premium/discount justified by fundamentals?
-
-### Anchor 4: DCF Implied PE Cross-Check
-26. **Calculate** implied long-term growth from current price:
-    - Current Price / TTM FCF = implied FCF yield
-    - Does implied perpetual growth exceed 2x GDP growth? If yes, overvalued signal.
-
-### Anchor 5: Market Cap Sanity Check
-27. **Calculate** implied market cap at target price:
-    - Target Price x diluted shares = target market cap
-    - Target market cap / FY+N Revenue = implied EV/Revenue
-    - Is EV/Revenue within industry historical range?
-    - If implied EV/Revenue > industry P90, the target is likely too aggressive.
-
-```
-VALIDATION SUMMARY:
-  Anchor 1 (Historical %ile):  PASS/FAIL — P[X], [assessment]
-  Anchor 2 (PEG):              PASS/FAIL — PEG [X.X], [assessment]
-  Anchor 3 (Peer relative):    PASS/FAIL — [+/-X]% vs peers, [assessment]
-  Anchor 4 (DCF implied):      PASS/FAIL — implied growth [X]%, [assessment]
-  Anchor 5 (Market cap):       PASS/FAIL — EV/Rev [X.X]x, [assessment]
-
-If ANY anchor FAILS: Rework target price or provide explicit justification.
-```
-
-## Step 16: Target Price Range
-
-26. **Define** three scenarios using the weighted target as base:
-    - Conservative: Lower PE (peer median), lower growth assumptions
-    - Base: Weighted target from Step 14
-    - Optimistic: Higher PE (peer 75th percentile), higher growth
-
-27. **Calculate** implied returns from current price for each scenario.
-
-</analysis_steps>
-
-<output_format>
 ```
 ===================================================================
-Steps 13-16: Valuation Summary
+STEPS 13-16: MULTI-MODEL VALUATION REPORT
 ===================================================================
 
-[Interest Rate Assumption]
-  10-Year US Treasury:   X.XX%
-  PE adjustment applied: [none / -X% for high rates]
+[Interest Rate Assumption — MANDATORY]
+  10-Year US Treasury:   X.XX% (Source: ___, Date: YYYY-MM-DD)
+  PE rate adjustment:    [description from engine output]
 
-[PE Model — Dynamic Per-Year] (per PE Framework)
-  | Year | Non-GAAP EPS | Target PE | Target Price (base) |
-  | FY+1E | $X.XX | XXx | $XXX |
-  | FY+2E | $X.XX | XXx | $XXX |
-  | FY+3E | $X.XX | XXx | $XXX |
-  | FY+4E | $X.XX | XXx | $XXX |
-  | FY+5E | $X.XX | XXx | $XXX |
+[Company Classification]
+  Type [X]: [Name] (from Step 13 Pre)
+  Model Weights: PE XX% + DCF XX% + EV/EBITDA XX%
 
-  Dual-Path Check:
+---
+
+[PE MODEL — Dynamic Per-Year] (from valuation_output.json → pe_model)
+
+  | Year  | Non-GAAP EPS | Target PE | Target Price | PV Target | vs Current |
+  |-------|-------------|-----------|-------------|-----------|-----------|
+  | FY+1E | $X.XX       | XX.Xx     | $XXX.XX     | $XXX.XX   | +X.X%     |
+  | FY+2E | $X.XX       | XX.Xx     | $XXX.XX     | $XXX.XX   | +X.X%     |
+  | FY+3E | $X.XX       | XX.Xx     | $XXX.XX     | $XXX.XX   | +X.X%     |
+  | FY+4E | $X.XX       | XX.Xx     | $XXX.XX     | $XXX.XX   | +X.X%     |
+  | FY+5E | $X.XX       | XX.Xx     | $XXX.XX     | $XXX.XX   | +X.X%     |
+
+  Dual-Path Audit:
     Path A (Non-GAAP): FY+5 target = $XXX
     Path B (GAAP):     FY+5 target = $XXX
-    Divergence:        X.X% [PASS (<15%) / FAIL (>15%) — explain if fail]
+    Avg Divergence:    X.X% [PASS/FAIL]
+    [If FAIL: LLM explains source — SBC trend, M&A amortization, etc.]
 
-[DCF Model]
-  PV(Years 1-5):         $XXXX M
-  PV(Terminal Value):    $XXXX M
-  Equity Value:          $XXXX M
-  DCF Target Price:      $XXX/share
+  PE Compression Commentary:
+    [LLM explains the PE decay path: why each year's PE makes sense
+     given decelerating growth. Reference growth-PE mapping from Step 13 Pre.]
 
-[EV/EBITDA Model]
-  FY+5 EBITDA:           $XXXX M
-  Target Multiple:       XXx
-  EV/EBITDA Target:      $XXX/share
+---
 
-[Weighted Target]
-  PE x XX% + DCF x XX% + EV/EBITDA x XX% = $XXX
+[DCF MODEL] (from valuation_output.json → dcf_model)
 
-[Five-Anchor Validation]
-  Anchor 1 (Historical %ile):  PASS/FAIL — P[X]
-  Anchor 2 (PEG):              PASS/FAIL — [X.X]
-  Anchor 3 (Peer relative):    PASS/FAIL — [+/-X]% vs peers
-  Anchor 4 (DCF implied):      PASS/FAIL — implied growth [X]%
-  Anchor 5 (Market cap):       PASS/FAIL — EV/Rev [X.X]x
-  Overall:                      X/5 PASS
+  PV(Stage 1 FCF):      $XXX.X B
+  Terminal Value:        $X,XXX.X B
+  PV(Terminal Value):    $X,XXX.X B  (XX% of Enterprise Value)
+  Enterprise Value:      $X,XXX.X B
+  + Cash:                $XX.X B
+  - Debt:                $XX.X B
+  Equity Value:          $X,XXX.X B
+  DCF Per Share:         $XXX.XX
 
-[PE Valuation Conclusion] (per PE Framework SECTION 7.2)
-  TTM GAAP PE:     XX.Xx at P[XX] -> [undervalued/fair/overvalued]
-  Forward PE:      XX.Xx, PEG = X.X -> [assessment]
-  12-month target: $XXX (weighted, +/-X% vs current)
-  3-year target:   $XXX (base, X.X% annualized)
-  5-year target:   $XXX (base, X.X% annualized)
+  Terminal Value Commentary:
+    [LLM notes: TV is XX% of EV — typical range 65-85%. If >85%, terminal
+     assumptions dominate and DCF should be weighted lower. If WACC or terminal
+     growth changes ±0.5%, fair value swings ±$XX — DCF is directional, not precise.]
 
-[Target Price Range]
-  Conservative:          $XXX (XX% return)
-  Base Case:             $XXX (XX% return)
-  Optimistic:            $XXX (XX% return)
+---
+
+[EV/EBITDA MODEL] (from valuation_output.json → ev_ebitda_model)
+
+  Near-Term (FY+1E):
+    EBITDA:              $XXX.X B
+    Target Multiple:     XX.Xx (Source: ___)
+    Target EV:           $X,XXX B
+    Equity Value:        $X,XXX B
+    Per Share:           $XXX.XX
+
+  Terminal (FY+5E):
+    EBITDA:              $XXX.X B
+    Per Share:           $XXX.XX
+
+---
+
+[BLENDED TARGET] (from valuation_output.json → blended)
+
+  PE × XX% + DCF × XX% + EV/EBITDA × XX% = $XXX.XX
+  vs Current Price: [+/-X.X]%
+  Model Variance: X.X%
+  Confidence: [HIGH / MODERATE / LOW / VERY LOW]
+  [If TAM cap applied: "Target capped from $XXX to $XXX due to market cap ceiling"]
+
+---
+
+[SANITY GATES — 5+1 Anchors] (from valuation_output.json → sanity_gates)
+
+  | Anchor | Name                  | Value                    | Result |
+  |--------|-----------------------|--------------------------|--------|
+  | 1      | Historical Percentile | PE X.Xx at P[XX]         | PASS/FAIL |
+  | 2      | PEG Ratio             | PEG = X.XX               | PASS/FAIL |
+  | 3      | Peer Relative         | +/-X% vs peer avg X.Xx   | PASS/FAIL |
+  | 4      | DCF Implied Growth    | Implied g = X.X%         | PASS/FAIL |
+  | 5      | TAM / Market Cap      | MCap $X,XXXB, EV/Rev X.Xx | PASS/FAIL |
+  | D-PE   | GAAP/NG Divergence    | Avg divergence X.X%      | PASS/FAIL |
+  | Overall |                      |                          | X/6 PASS |
+
+  [If ANY gate FAILS: LLM explains the failure and whether the target
+   should be adjusted or if the failure is acceptable with justification.]
+
+---
+
+[5-YEAR SCENARIOS] (from valuation_output.json → scenarios)
+
+  | Scenario | FY+5 EPS | FY+5 PE | 5-Yr Target | Total Return | Annualized |
+  |----------|----------|---------|-------------|-------------|-----------|
+  | Bull     | $X.XX    | XX.Xx   | $XXX        | +XX.X%      | +X.X%/yr  |
+  | Base     | $X.XX    | XX.Xx   | $XXX        | +XX.X%      | +X.X%/yr  |
+  | Bear     | $X.XX    | XX.Xx   | $XXX        | -XX.X%      | -X.X%/yr  |
+
+---
+
+[LOW-BASE DISTORTION CHECK] (if applicable)
+
+  FY0→FY+1 EPS: [from eps_growth_fy0_fy1 in output]
+  [If turnaround: "Percentage growth suppressed due to near-zero base.
+   Focus on absolute EPS improvement: +$X.XX"]
+
+---
+
+[VALUATION SUMMARY]
+
+  12-Month Target (Blended): $XXX.XX (+/-X.X% vs current $XXX.XX)
+  DCF Intrinsic Value:       $XXX.XX
+  5-Year Base Target:        $XXX.XX (X.X% annualized)
+  Confidence:                [HIGH/MODERATE/LOW]
+  Sanity Gates:              X/6 PASS
+
 ===================================================================
 ```
 
-**Next Step**: Step 17-18 (Scenario Analysis & Final Recommendation).
-</output_format>
+---
+
+## COMPLETION GATE
+
+```
+[STEPS 13-16 COMPLETE — MULTI-MODEL VALUATION]
+
+Parameter Sheet:
+  All values from HANDOFF chain (not invented): [Y/N]
+  PE anchors decline with growth: [Y/N]
+  10yr UST stated with source: [Y/N]
+  EV/EBITDA multiple independently sourced: [Y/N]
+
+Calculation Engine:
+  valuation_engine.py executed: [Y/N]
+  Output file exists: [Y/N]
+
+Interpretive Report:
+  All numbers from valuation_output.json: [Y/N]
+  No LLM arithmetic performed: [Y/N]
+  PE compression commentary: [Y/N]
+  DCF TV sensitivity noted: [Y/N]
+
+Sanity Gates: [X/6 PASS]
+  Failed gates: [list + explanation]
+
+Dual-Track: LLM filled parameters [Y/N] | Engine computed outputs [Y/N]
+```
+
+---
+
+## HANDOFF_STEP13_16
+
+```json
+{
+  "ticker": "{TICKER}",
+  "valuation_date": "YYYY-MM-DD",
+  "current_price": 0.00,
+
+  "target_12m_blended": 0.00,
+  "target_12m_vs_current_pct": 0.0,
+  "target_5yr_base_nominal": 0.00,
+  "target_5yr_base_annualized_pct": 0.0,
+
+  "pe_target_12m": 0.00,
+  "dcf_intrinsic": 0.00,
+  "ev_ebitda_target": 0.00,
+
+  "model_weights": {"PE": 0.0, "DCF": 0.0, "EV_EBITDA": 0.0},
+  "model_confidence": "MODERATE",
+  "model_variance_pct": 0.0,
+
+  "sanity_gates_overall": "X/6 PASS",
+  "sanity_gates_all_pass": false,
+  "tam_cap_applied": false,
+
+  "dual_pe_divergence_pct": 0.0,
+  "dual_pe_verdict": "PASS",
+
+  "scenarios": {
+    "bull": {"fy5_target": 0.0, "annualized_pct": 0.0},
+    "base": {"fy5_target": 0.0, "annualized_pct": 0.0},
+    "bear": {"fy5_target": 0.0, "annualized_pct": 0.0}
+  },
+
+  "interest_rate_10yr_ust": 0.0,
+  "company_type": 0,
+
+  "pe_anchors_used": [0.0, 0.0, 0.0, 0.0, 0.0],
+  "ev_ebitda_multiple_used": 0.0,
+  "wacc_used_pct": 0.0,
+  "terminal_growth_used_pct": 0.0
+}
+```
+
+→ HANDOFF_STEP13_16 consumed by:
+  Step 17 (Scenarios + Total Return + Conclusion — growth→PE percentile mapping)
+  Step 18 (Pipeline Validation — validate_pipeline.py cross-step integrity check)
+
+**Next Step**: Step 17 (Scenario Analysis) → Step 18 (Pipeline Validation)

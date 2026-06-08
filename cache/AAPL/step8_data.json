@@ -1,0 +1,93 @@
+{
+  "_meta": {
+    "ticker": "AAPL",
+    "step": "step8",
+    "depends_on": [
+      "step5_data.json",
+      "step6_data.json",
+      "step7_data.json"
+    ]
+  },
+  "articulation_checks": [
+    {
+      "name": "NI / Shares = EPS",
+      "result": "PASS",
+      "detail": "$122.6B / 14.77B = $8.3 vs reported $8.29 (diff $0.01)"
+    },
+    {
+      "name": "OCF / NI >= 0.8",
+      "result": "PASS",
+      "detail": "$140.2B / $122.6B = 1.14x"
+    },
+    {
+      "name": "Revenue = GP + COGS",
+      "result": "PASS",
+      "detail": "$451.4B = $216.1B + $235.4B (diff $0.1B)"
+    },
+    {
+      "name": "FCF = OCF - CapEx",
+      "result": "PASS",
+      "detail": "$140.2B - $11.0B = $129.2B vs $129.2B"
+    },
+    {
+      "name": "Assets = Liabilities + Equity",
+      "result": "PASS",
+      "detail": "$371.1B = $264.6B + $106.5B (diff $0.0B)"
+    },
+    {
+      "name": "SBC / Revenue < 10%",
+      "result": "PASS",
+      "detail": "SBC/Rev = 3.0%"
+    },
+    {
+      "name": "Share count direction",
+      "result": "PASS",
+      "detail": "15.81B → 14.77B (-6.6%, declining)"
+    },
+    {
+      "name": "Tax Rate 5-35% range",
+      "result": "PASS",
+      "detail": "Effective tax rate = 17.0%"
+    }
+  ],
+  "articulation_summary": "8/8 PASS",
+  "health_pillars": [
+    {
+      "pillar": "Earnings Quality (OCF/NI)",
+      "value": 1.14,
+      "rating": "ELITE"
+    },
+    {
+      "pillar": "Cash Flow (FCF Margin %)",
+      "value": 28.62,
+      "rating": "ELITE"
+    },
+    {
+      "pillar": "Leverage (ND/EBITDA)",
+      "value": 0.5,
+      "rating": "ELITE"
+    },
+    {
+      "pillar": "Capital Efficiency (ROIC %)",
+      "value": 78.98,
+      "rating": "ELITE"
+    },
+    {
+      "pillar": "Growth Momentum (Rev 3yr CAGR %)",
+      "value": 1.8,
+      "rating": "FRAGILE"
+    },
+    {
+      "pillar": "Capital Return (5yr Payout %)",
+      "value": 100.39,
+      "rating": "ELITE"
+    },
+    {
+      "pillar": "Report Consistency",
+      "value": "8/8",
+      "rating": "ELITE"
+    }
+  ],
+  "health_class": "ELITE",
+  "elite_count": "6/7"
+}

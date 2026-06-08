@@ -3,11 +3,24 @@
     "date": "2026-06-03",
     "company": "Marvell Technology",
     "type": "Fabless Semiconductor",
-    "switching_cost": { "score": 2, "reason": "Custom Silicon 2-3年联合设计周期, 切换需重走完整tape-out流程" },
-    "network_effect": { "score": 0, "reason": "半导体行业无网络效应, A客户买芯片不影响B客户价值" },
-    "cost_advantage": { "score": 1, "reason": "特定产品(PAX交换/光模块DSP)有性能优势, 但fabless无制造壁垒, GM 51% vs AVGO 65%" },
-    "intangible_assets": { "score": 1, "reason": "Inphi IP组合(PAM4光模块DSP)有独特价值, 但品牌不如AVGO/NVDA" },
-    "scale_economy": { "score": 1, "reason": "GM从41.6%升至51.0%(2年+10pp), 但收入$8.2B远小于AVGO $50B+, R&D占比25%仍偏高" },
-    "total": 5
+    "switching_cost": {"score": 16, "anchor": "Custom Silicon 2-3年设计周期深度绑定, tape-out成本$50M+不可逆"},
+    "network_effect": {"score": 2, "anchor": "芯片设计无直接网络效应, A客户的价值不影响B客户的体验"},
+    "cost_advantage": {"score": 8, "anchor": "Fabless轻资产模式无产能优势, GM 51% vs AVGO 65%, 但Inphi专有光互连IP有差异化"},
+    "intangible_assets": {"score": 12, "anchor": "Inphi IP组合(PAM4专利族)有独家性, 但品牌无定价权 vs AVGO/NVDA"},
+    "scale_economy": {"score": 10, "anchor": "GM从41.6%升至51.0%(2年+10pp), 但营收$8.2B规模远小于AVGO $50B+, R&D占比25%仍高"},
+    "total": 48,
+    "grade": "MODERATE MOAT"
+  },
+  "AAPL": {
+    "date": "2026-06-08",
+    "company": "Apple Inc.",
+    "type": "Hardware/Device",
+    "switching_cost": {"score": 14, "anchor": "iCloud+Apps+Devices生态锁定, 设备更换周期4yr, Services粘性增强"},
+    "network_effect": {"score": 10, "anchor": "36M开发者间接效应, App Store生态, 但非直接用户互联"},
+    "cost_advantage": {"score": 14, "anchor": "Apple Silicon自研+200M台规模, GM 46.9% vs Android OEM 20%, +510bps 5yr"},
+    "intangible_assets": {"score": 16, "anchor": "ASP $900 vs Android $300 = 3x溢价, 忠诚度>90%, 但DMA监管风险"},
+    "scale_economy": {"score": 12, "anchor": "GM 46.9% +510bps 5yr, ROIC 52%, R&D仅8.3% vs MSFT 13%"},
+    "total": 66,
+    "grade": "STRONG MOAT"
   }
 }

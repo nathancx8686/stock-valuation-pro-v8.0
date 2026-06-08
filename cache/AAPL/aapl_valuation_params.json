@@ -1,0 +1,82 @@
+{
+  "ticker": "AAPL",
+  "valuation_date": "2026-06-08",
+  "current_price": 300.0,
+
+  "company_type": 4,
+
+  "interest_rate_10yr_ust": 4.3,
+
+  "pe_percentiles": {
+    "p10": 14.8,
+    "p25": 19.5,
+    "p50": 25.2,
+    "p75": 30.8,
+    "p90": 35.5
+  },
+
+  "pe_base_anchors": [28.0, 27.5, 27.0, 26.0, 25.0],
+  "_pe_justification": {
+    "FY+1E_28x": "LTM PE 36x, growth 14.3% → target P55-P65 range. UST 4.3% caps multiple. iPhone 17 AI cycle. Net: 28x",
+    "FY+2E_27.5x": "Growth decelerates to 8.2% → P50. Services margin expansion supports. Net: 27.5x",
+    "FY+3E_27x": "Growth 7.0% → P45. Moat stable (STRONG 66/100). AI monetization visible. Net: 27x",
+    "FY+4E_26x": "Growth 6.5% → P40-P45. Mature hardware base, ARR-like Services. Net: 26x",
+    "FY+5E_25x": "Growth 5.5% → P35-P40. Terminal convergence. Near P50 historical. Net: 25x"
+  },
+
+  "pe_bull_premium": 1.10,
+  "pe_bear_discount": 0.85,
+
+  "gaap_nongaap_ratio_historical": 1.0,
+  "fy0_gaap_eps_ttm": 8.27,
+
+  "fcf_yield_anchors": [2.9, 3.0, 3.1, 3.2, 3.3],
+  "_fcf_yield_justification": {
+    "method": "3-Layer: Historical percentile + Theoretical equilibrium + PE cross-check",
+    "historical_pfcf_median_10yr": 21.2,
+    "current_pfcf": 34.3,
+    "current_percentile": ">P90",
+    "FY+1E_2.9%": "Current yield 2.92%, maintain near current level for AI growth premium",
+    "FY+2E_3.0%": "Slight compression as growth decelerates post-iPhone cycle",
+    "FY+3E_3.1%": "Approaching mid-cycle yield as market reprices growth",
+    "FY+4E_3.2%": "Continued normalization toward equilibrium",
+    "FY+5E_3.3%": "Near equilibrium: WACC 9.34% - LT FCF growth 6% = 3.34% theoretical"
+  },
+  "historical_pfcf_median": 21.2,
+  "ltm_fcf_growth_pct": 6.0,
+
+  "ev_ebitda_target_multiple": 22.0,
+  "_ev_ebitda_justification": "AAPL 5yr median EV/EBITDA = 22.5x. Using 22x (slight discount for decelerating growth vs history)",
+
+  "cash_B": 68.5,
+  "total_debt_B": 84.7,
+  "_cash_debt_source": "Q2 FY2026 balance sheet (3/28/26): Cash+STI $68.5B, Total Debt $84.7B",
+
+  "wacc_pct": 9.34,
+  "ke_pct": 9.52,
+  "terminal_growth_pct": 3.5,
+  "_wacc_source": "Step 12.5: Blume Beta 1.161, ERP 4.5% (BUBBLE regime), Rf 4.3%, WACC 9.34%",
+
+  "peers": [
+    {"name": "MSFT", "forward_pe": 32.0, "growth_pct": 14.0, "gm_pct": 70.0},
+    {"name": "GOOGL", "forward_pe": 22.0, "growth_pct": 12.0, "gm_pct": 57.0},
+    {"name": "SAMSUNG", "forward_pe": 12.0, "growth_pct": 4.0, "gm_pct": 42.0}
+  ],
+
+  "peg_ceiling": 2.5,
+  "_peg_note": "AAPL ecosystem moat (66/100) + $100B+ buyback + negative CCC justifies premium PEG",
+
+  "tam_market_cap_ceiling_B": 5500,
+  "_tam_note": "Apple approaching $4.4T. Physical ceiling ~$5.5T for consumer tech (MSFT at $3.5T as ref)",
+
+  "gdp_nominal_growth_pct": 4.5,
+
+  "model_weights_override": null,
+
+  "dcf_stage2_decay_factor": 0.80,
+  "dcf_historical_actuals": [
+    {"label": "FY2023", "revenue_B": 383.3, "fcf_B": 99.6},
+    {"label": "FY2024", "revenue_B": 391.0, "fcf_B": 108.8},
+    {"label": "FY2025", "revenue_B": 416.2, "fcf_B": 98.8}
+  ]
+}

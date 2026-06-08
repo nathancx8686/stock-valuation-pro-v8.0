@@ -1,0 +1,156 @@
+{
+  "_comment": "AAPL Parameter Sheet for forecast_engine.py — v10.0 test",
+  "_date": "2026-06-06",
+  "_ticker": "AAPL",
+  "base_revenue_ttm_B": 451.4,
+  "base_gm_pct": 47.8,
+  "base_om_pct": 32.0,
+  "base_tax_rate": 16.0,
+  "base_ocf_ni_ratio": 1.144,
+  "base_capex_intensity_pct": 2.4,
+  "base_da_ttm_B": 12.6,
+  "base_shares_diluted_M": 14769,
+  "base_price_locked": 300.23,
+  "interest_expense_B": 0.0,
+  "base_dividend_payout_pct": 16.3,
+  "industry_gm_ceiling": 48.0,
+  "industry_om_ceiling": 35.0,
+  "gaap_nongaap_ratio_historical": 0.93,
+  "historical_share_trend": "declining",
+  "_analyst_consensus_note": "FY2027 = FY+1E (ends Sep 2027), FY2028 = FY+2E",
+  "_fy1_consensus_rev_B": 515.0,
+  "_fy2_consensus_rev_B": 546.6,
+  "_fy1_consensus_eps": 9.57,
+  "_fy2_consensus_eps": 10.51,
+  "revenue_growth_rates": [
+    14.1,
+    6.1,
+    5.5,
+    4.5,
+    3.5
+  ],
+  "_revenue_growth_justification": {
+    "FY+1E_14.1pct": "Consensus $515B (31 analysts). iPhone 17 cycle + Services 15% growth + AI features driving upgrade cycle",
+    "FY+2E_6.1pct": "Consensus $546.6B (21 analysts). Post-iPhone cycle normalization, Services growth to 12%",
+    "FY+3E_5.5pct": "Moderate growth — market share gains plateau, Services becomes 30%+ of revenue",
+    "FY+4E_4.5pct": "Mature growth — iPhone replacement cycle elongating, AR/VR still early",
+    "FY+5E_3.5pct": "Approaching terminal — GDP+inflation baseline, limited new TAM expansion"
+  },
+  "gm_bps_changes": [
+    30,
+    20,
+    15,
+    5,
+    0
+  ],
+  "_gm_bps_justification": "Services mix shift +50bps/yr, offset by hardware margin pressure. Ceiling at 48%",
+  "rd_pct_of_rev": [
+    7.5,
+    7.3,
+    7.1,
+    7.0,
+    6.9
+  ],
+  "sga_pct_of_rev": [
+    6.2,
+    6.1,
+    6.0,
+    5.9,
+    5.8
+  ],
+  "_opex_justification": "Scale leverage on $500B+ revenue base. R&D absolute growing but slower than revenue. SGA efficiency gains from digital channels",
+  "capex_intensity_pct": [
+    2.5,
+    2.5,
+    2.4,
+    2.4,
+    2.3
+  ],
+  "_capex_justification": "Fabless model — CapEx remains <3%. Slight increase FY+1-2 for AI server infrastructure, then normalizes",
+  "sbc_rev_pct": [
+    3.0,
+    3.0,
+    2.9,
+    2.9,
+    2.8
+  ],
+  "_sbc_justification": "Anchored at TTM 3.0%. Gradual decline as headcount growth slows. Apple is disciplined vs peers",
+  "buyback_alloc_pct": [
+    85,
+    85,
+    85,
+    85,
+    85
+  ],
+  "_buyback_justification": "HANDOFF_STEP7: 77.4% of OCF went to buybacks historically. 85% of Strict FCF is conservative given Apple's stated priority",
+  "ocf_ni_ratio_forecast": [
+    1.14,
+    1.14,
+    1.13,
+    1.13,
+    1.12
+  ],
+  "_ocf_ni_justification": "Anchored to HANDOFF_STEP7 TTM 114.4%. Gradual normalization as D&A/revenue declines slightly",
+  "terminal_growth_rate": 3.0,
+  "_terminal_growth_justification": "US GDP ~2.5% + inflation ~2% = 4.5% nominal. Apple grows below GDP at maturity (hardware replacement cycles). 3% is conservative",
+  "bear_revenue_growth_rates": [
+    3.5,
+    2.5,
+    2.0
+  ],
+  "_bear_driver": "China regulatory crackdown + iPhone fatigue + Services growth decelerates to 8%",
+  "bear_gm_bps": [
+    0,
+    -10,
+    -20
+  ],
+  "bull_revenue_growth_rates": [
+    8.0,
+    7.0,
+    5.5
+  ],
+  "_bull_driver": "AI-powered iPhone super-cycle + AR/VR inflection + India/SEA market expansion",
+  "bull_gm_bps": [
+    30,
+    20,
+    10
+  ],
+  "wacc_params": {
+    "risk_free_rate": 4.3,
+    "raw_beta": 1.065,
+    "shiller_pe": 33,
+    "vix": 14,
+    "total_debt_B": 96.8,
+    "interest_expense_B": 2.9,
+    "tax_rate": 16.0,
+    "market_cap_B": 4409.6,
+    "terminal_growth_rate": 3.0
+  },
+  "consensus_revenue_B": [
+    {
+      "fy": "FY2026",
+      "revenue_B": 475.8,
+      "analysts": 26
+    },
+    {
+      "fy": "FY2027",
+      "revenue_B": 515.0,
+      "analysts": 31
+    },
+    {
+      "fy": "FY2028",
+      "revenue_B": 546.6,
+      "analysts": 21
+    },
+    {
+      "fy": "FY2029",
+      "revenue_B": 594.9,
+      "analysts": 13
+    },
+    {
+      "fy": "FY2030",
+      "revenue_B": 627.7,
+      "analysts": 17
+    }
+  ]
+}

@@ -876,6 +876,18 @@ def generate_html(ticker):
     if isinstance(pt, list): pt = pt[0]
     if isinstance(fin_scores, list): fin_scores = fin_scores[0]
 
+    # Load optional step data (forecast + valuation engines)
+    def try_load(name):
+        try:
+            with open(CACHE_DIR / ticker / name, encoding='utf-8') as f:
+                return json.load(f)
+        except (FileNotFoundError, json.JSONDecodeError):
+            return None
+
+    t_lower = ticker.lower()
+    forecast_output = try_load(f'{t_lower}_forecast_params_forecast_output.json')
+    valuation_output = try_load(f'{t_lower}_valuation_params_valuation_output.json')
+
     price = quote.get('price', 0)
     name = profile.get('companyName', ticker)
     industry = profile.get('industry', 'N/A')
@@ -1686,6 +1698,606 @@ def generate_html(ticker):
     W('    </div>')
     W('  </div>')
     W('</div>')
+
+    # =====================================================
+    # STEP 9-12b: 5-Year Financial Forecast
+    # =====================================================
+    if forecast_output:
+        bc = forecast_output.get('base_case', {})
+        bear = forecast_output.get('bear_case', {})
+        bull = forecast_output.get('bull_case', {})
+        wacc_data = forecast_output.get('wacc', {})
+        sanity = forecast_output.get('sanity_checks', [])
+        meta = forecast_output.get('metadata', {})
+
+        fy_labels = [f'FY+{i}E' for i in range(1, 6)]
+        base_rows = [bc.get(fy, {}) for fy in fy_labels]
+
+        W('<div class="section">')
+        W('  <h2>Step 9-12b: 5年财务预测 (Forecast)</h2>')
+
+        # TABLE 12: Master Forecast Table
+        W('  <div class="card">')
+        W('    <h3>TABLE 12 — Base Case 主预测表</h3>')
+        W('    <div style="overflow-x:auto;">')
+        W('    <table class="data-table">')
+        W('      <thead><tr>')
+        W('        <th>指标</th>')
+        for fy in fy_labels:
+            W(f'        <th>{fy}</th>')
+        W('      </tr></thead>')
+        W('      <tbody>')
+
+        # Revenue
+        W('      <tr><td style="font-weight:600;">Revenue ($B)</td>')
+        for r in base_rows:
+            W(f'        <td>{r.get("revenue_B", 0):.1f}</td>')
+        W('      </tr>')
+
+        # Revenue YoY
+        W('      <tr><td>Revenue YoY %</td>')
+        for r in base_rows:
+            W(f'        <td>{r.get("revenue_yoy_pct", 0):.1f}%</td>')
+        W('      </tr>')
+
+        # Gross Margin
+        W('      <tr><td>Gross Margin %</td>')
+        for r in base_rows:
+            W(f'        <td>{r.get("gm_pct", 0):.1f}%</td>')
+        W('      </tr>')
+
+        # Operating Margin
+        W('      <tr><td>Operating Margin %</td>')
+        for r in base_rows:
+            W(f'        <td>{r.get("om_pct", 0):.1f}%</td>')
+        W('      </tr>')
+
+        # Net Margin
+        W('      <tr><td>Net Margin %</td>')
+        for r in base_rows:
+            W(f'        <td>{r.get("nm_pct", 0):.1f}%</td>')
+        W('      </tr>')
+
+        # EBIT
+        W('      <tr><td>EBIT ($B)</td>')
+        for r in base_rows:
+            W(f'        <td>{r.get("ebit_B", 0):.1f}</td>')
+        W('      </tr>')
+
+        # GAAP NI
+        W('      <tr><td>GAAP Net Income ($B)</td>')
+        for r in base_rows:
+            W(f'        <td>{r.get("gaap_ni_B", 0):.1f}</td>')
+        W('      </tr>')
+
+        # GAAP EPS
+        W('      <tr style="border-top:2px solid var(--border);"><td style="font-weight:600;">GAAP EPS</td>')
+        for r in base_rows:
+            W(f'        <td>${r.get("gaap_eps", 0):.2f}</td>')
+        W('      </tr>')
+
+        # Non-GAAP EPS
+        W('      <tr><td style="font-weight:600;">Non-GAAP EPS</td>')
+        for r in base_rows:
+            W(f'        <td>${r.get("nongaap_eps", 0):.2f}</td>')
+        W('      </tr>')
+
+        # OCF
+        W('      <tr style="border-top:2px solid var(--border);"><td>OCF ($B)</td>')
+        for r in base_rows:
+            W(f'        <td>{r.get("ocf_B", 0):.1f}</td>')
+        W('      </tr>')
+
+        # CapEx
+        W('      <tr><td>CapEx ($B)</td>')
+        for r in base_rows:
+            W(f'        <td>{r.get("capex_B", 0):.1f}</td>')
+        W('      </tr>')
+
+        # Standard FCF
+        W('      <tr><td>Standard FCF ($B)</td>')
+        for r in base_rows:
+            W(f'        <td>{r.get("standard_fcf_B", 0):.1f}</td>')
+        W('      </tr>')
+
+        # Strict FCF
+        W('      <tr><td style="font-weight:600;">Strict FCF ($B)</td>')
+        for r in base_rows:
+            W(f'        <td>{r.get("strict_fcf_B", 0):.1f}</td>')
+        W('      </tr>')
+
+        # SBC
+        W('      <tr style="border-top:2px solid var(--border);"><td>SBC ($B)</td>')
+        for r in base_rows:
+            W(f'        <td>{r.get("sbc_B", 0):.1f}</td>')
+        W('      </tr>')
+
+        # SBC % Rev
+        W('      <tr><td>SBC / Revenue %</td>')
+        for r in base_rows:
+            W(f'        <td>{r.get("sbc_rev_pct", 0):.1f}%</td>')
+        W('      </tr>')
+
+        # Shares
+        W('      <tr style="border-top:2px solid var(--border);"><td>Shares (M)</td>')
+        for r in base_rows:
+            W(f'        <td>{r.get("ending_shares_M", 0):,.0f}</td>')
+        W('      </tr>')
+
+        # Shares YoY
+        W('      <tr><td>Shares YoY %</td>')
+        for r in base_rows:
+            W(f'        <td>{r.get("shares_yoy_pct", 0):+.1f}%</td>')
+        W('      </tr>')
+
+        W('      </tbody>')
+        W('    </table>')
+        W('    </div>')
+        W('  </div>')
+
+        # TABLE 12a: Bear/Bull Stress Test
+        if bear or bull:
+            W('  <div class="card">')
+            W('    <h3>TABLE 12a — Bear / Bull 压力测试 (FY+3E ~ FY+5E)</h3>')
+            W('    <div style="overflow-x:auto;">')
+            W('    <table class="data-table">')
+            W('      <thead><tr>')
+            W('        <th>情景</th><th>指标</th>')
+            for fy in ['FY+3E', 'FY+4E', 'FY+5E']:
+                W(f'        <th>{fy}</th>')
+            W('      </tr></thead>')
+            W('      <tbody>')
+
+            for scenario_name, scenario_data, color in [('Bear', bear, 'var(--red)'), ('Bull', bull, 'var(--green)')]:
+                if not scenario_data:
+                    continue
+                s_rows = [scenario_data.get(f'FY+{i}E', {}) for i in range(3, 6)]
+                W(f'      <tr><td rowspan="4" style="font-weight:600;color:{color};">{scenario_name}</td>')
+                W(f'          <td>Revenue ($B)</td>')
+                for r in s_rows:
+                    W(f'          <td>{r.get("revenue_B", 0):.1f}</td>')
+                W('      </tr>')
+                W(f'      <tr><td>GAAP EPS</td>')
+                for r in s_rows:
+                    W(f'          <td>${r.get("gaap_eps", 0):.2f}</td>')
+                W('      </tr>')
+                W(f'      <tr><td>Non-GAAP EPS</td>')
+                for r in s_rows:
+                    W(f'          <td>${r.get("nongaap_eps", 0):.2f}</td>')
+                W('      </tr>')
+                W(f'      <tr><td>Strict FCF ($B)</td>')
+                for r in s_rows:
+                    W(f'          <td>{r.get("strict_fcf_B", 0):.1f}</td>')
+                W('      </tr>')
+
+            W('      </tbody>')
+            W('    </table>')
+            W('    </div>')
+            W('  </div>')
+
+        # Sanity Checks
+        if sanity:
+            pass_count = sum(1 for s in sanity if s.get('result') == 'PASS')
+            W('  <div class="card">')
+            W(f'    <h3>Sanity Checks ({pass_count}/{len(sanity)})</h3>')
+            W('    <div style="display:flex;flex-wrap:wrap;gap:8px;">')
+            for s in sanity:
+                r = s.get('result', 'N/A')
+                sc_color = 'var(--green)' if r == 'PASS' else 'var(--yellow)' if r == 'WARN' else 'var(--red)'
+                W(f'      <div style="padding:6px 12px;border-radius:6px;border:1px solid {sc_color};font-size:13px;">')
+                W(f'        <span style="color:{sc_color};font-weight:600;">{r}</span> {h(s.get("name",""))}')
+                W(f'        <div style="color:var(--muted);font-size:11px;">{h(s.get("value",""))}</div>')
+                W(f'      </div>')
+            W('    </div>')
+            W('  </div>')
+
+        W('</div>')
+
+    # =====================================================
+    # STEP 12.5: WACC
+    # =====================================================
+    if forecast_output and forecast_output.get('wacc'):
+        wacc_data = forecast_output['wacc']
+        W('<div class="section">')
+        W('  <h2>Step 12.5: WACC 加权平均资本成本</h2>')
+        W('  <div class="card">')
+        W('    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px;">')
+
+        wacc_items = [
+            ('Risk-Free Rate', f'{wacc_data.get("risk_free_rate", 0):.1f}%'),
+            ('Blume Beta', f'{wacc_data.get("blume_beta", 0):.3f}'),
+            ('ERP', f'{wacc_data.get("erp", 0):.1f}%'),
+            ('Ke (Cost of Equity)', f'{wacc_data.get("ke", 0):.1f}%'),
+            ('Kd (After-tax)', f'{wacc_data.get("kd_aftertax", 0):.2f}%'),
+            ('E/(E+D) Weight', f'{wacc_data.get("equity_weight", 0):.1f}%'),
+            ('WACC', f'{wacc_data.get("wacc", 0):.2f}%'),
+            ('Terminal g', f'{wacc_data.get("terminal_growth_rate", 0):.1f}%'),
+        ]
+
+        for label, val in wacc_items:
+            is_wacc = label == 'WACC'
+            style = 'font-size:18px;color:var(--accent);' if is_wacc else ''
+            W(f'      <div style="padding:12px;border-radius:8px;background:var(--card-bg);border:1px solid var(--border);">')
+            W(f'        <div style="color:var(--muted);font-size:12px;">{label}</div>')
+            W(f'        <div style="font-size:16px;font-weight:600;{style}">{val}</div>')
+            W(f'      </div>')
+
+        W('    </div>')
+
+        # Sensitivity matrix
+        sens = wacc_data.get('sensitivity', {})
+        if sens:
+            W('    <h4 style="margin-top:20px;">WACC-g 敏感性矩阵 (Implied Terminal PE)</h4>')
+            W('    <div style="overflow-x:auto;">')
+            W('    <table class="data-table">')
+
+            # Get g-rate columns from first WACC row
+            first_key = list(sens.keys())[0]
+            g_rates = list(sens[first_key].keys())
+            W('      <thead><tr><th>WACC \\ g</th>')
+            for g in g_rates:
+                W(f'        <th>{g}</th>')
+            W('      </tr></thead>')
+            W('      <tbody>')
+            for wacc_label, g_map in sens.items():
+                is_base = wacc_label == f'WACC={wacc_data.get("wacc", 0):.2f}%'
+                row_style = 'background:rgba(99,179,237,0.1);font-weight:600;' if is_base else ''
+                W(f'      <tr style="{row_style}"><td>{wacc_label}</td>')
+                for g_key, pe_val in g_map.items():
+                    is_base_cell = is_base and g_key == f'g={wacc_data.get("terminal_growth_rate", 0):.1f}%'
+                    cell_style = 'color:var(--accent);font-weight:700;' if is_base_cell else ''
+                    W(f'        <td style="{cell_style}">{pe_val:.1f}x</td>')
+                W('      </tr>')
+            W('      </tbody>')
+            W('    </table>')
+            W('    </div>')
+
+        W('  </div>')
+        W('</div>')
+
+    # =====================================================
+    # STEP 13-16: Valuation
+    # =====================================================
+    if valuation_output:
+        dcf = valuation_output.get('dcf_model', {})
+        pe_mod = valuation_output.get('pe_model', {})
+        ev_mod = valuation_output.get('ev_ebitda_model', {})
+        blended = valuation_output.get('blended', {})
+        sanity_g_raw = valuation_output.get('sanity_gates', {})
+        sanity_g = sanity_g_raw.get('gates', []) if isinstance(sanity_g_raw, dict) else sanity_g_raw
+        scenarios = valuation_output.get('scenarios', {})
+        summary = valuation_output.get('summary', {})
+        v_price = valuation_output.get('current_price', price)
+
+        W('<div class="section">')
+        W('  <h2>Step 13-16: 多模型估值 (Valuation)</h2>')
+
+        # --- Model Comparison Card (no blending) ---
+        comparison = valuation_output.get('model_comparison', {})
+        confidence = comparison.get('confidence', blended.get('confidence', 'N/A'))
+        conf_color = 'var(--green)' if confidence == 'HIGH' else 'var(--yellow)' if confidence == 'MODERATE' else 'var(--red)'
+        max_div = comparison.get('max_divergence_pct', blended.get('model_variance_pct', 0))
+
+        W('  <div class="card">')
+        W('    <h3>估值模型对比 (独立估值，不加权)</h3>')
+        W('    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:16px;text-align:center;">')
+
+        model_targets = [
+            ('PE Model', blended.get('pe_price', 0)),
+            ('DCF Model', blended.get('dcf_price', 0)),
+            ('EV/EBITDA', blended.get('ev_price', 0)),
+        ]
+        for m_name, m_price in model_targets:
+            vs_pct = ((m_price - v_price) / v_price * 100) if v_price > 0 and m_price > 0 else 0
+            m_vs_color = 'var(--green)' if vs_pct > 0 else 'var(--red)'
+            W(f'      <div style="padding:20px;border-radius:8px;border:1px solid var(--border);">')
+            W(f'        <div style="color:var(--muted);font-size:13px;">{m_name}</div>')
+            W(f'        <div style="font-size:28px;font-weight:700;margin:8px 0;">${m_price:.0f}</div>')
+            W(f'        <div style="font-size:14px;color:{m_vs_color};">vs ${v_price:.0f} ({vs_pct:+.1f}%)</div>')
+            W(f'      </div>')
+
+        W('    </div>')
+
+        # Divergence info
+        W(f'    <div style="margin-top:16px;padding:12px;border-radius:8px;background:rgba(99,179,237,0.05);border:1px solid var(--border);">')
+        W(f'      <div style="display:flex;justify-content:space-between;align-items:center;">')
+        W(f'        <span>最大模型分歧: <strong>{max_div:.0f}%</strong></span>')
+        W(f'        <span class="tag" style="background:{conf_color};color:#000;">一致性: {confidence}</span>')
+        W(f'      </div>')
+
+        # Diagnostics (divergence reasons)
+        diagnostics = comparison.get('diagnostics', []) or summary.get('diagnostics', [])
+        if diagnostics:
+            W(f'      <div style="margin-top:8px;font-size:13px;color:var(--muted);">')
+            for diag in diagnostics:
+                W(f'        <div style="margin-top:4px;">- {h(diag)}</div>')
+            W(f'      </div>')
+
+        W(f'    </div>')
+        W('  </div>')
+
+        # --- DCF Projection Table ---
+        proj_table = dcf.get('projection_table', [])
+        ka = dcf.get('key_assumptions', {})
+        vb = dcf.get('valuation_bridge', {})
+        hist_actuals = dcf.get('historical_actuals', [])
+
+        if proj_table:
+            W('  <div class="card">')
+            W('    <h3>DCF 现金流折现模型</h3>')
+
+            # Key Assumptions
+            W('    <h4>KEY ASSUMPTIONS</h4>')
+            W('    <div style="display:flex;flex-wrap:wrap;gap:12px;margin-bottom:16px;">')
+            ka_items = [
+                ('Stage 1 Avg Growth', f'{ka.get("stage1_avg_growth_pct", 0):.1f}%'),
+                ('Stage 1 Exit Growth', f'{ka.get("stage1_exit_growth_pct", 0):.1f}%'),
+                ('Stage 2 Decay', f'{ka.get("stage2_decay_factor", 0):.2f}'),
+                ('FCF Margin (Stable)', f'{ka.get("fcf_margin_stabilized_pct", 0):.1f}%'),
+                ('WACC', f'{ka.get("discount_rate_pct", 0):.2f}%'),
+                ('Perpetual g', f'{ka.get("perpetual_growth_pct", 0):.1f}%'),
+            ]
+            for ka_label, ka_val in ka_items:
+                W(f'      <div style="padding:8px 14px;border-radius:6px;background:rgba(99,179,237,0.08);border:1px solid var(--border);font-size:13px;">')
+                W(f'        <span style="color:var(--muted);">{ka_label}:</span> <span style="font-weight:600;">{ka_val}</span>')
+                W(f'      </div>')
+            W('    </div>')
+
+            # Projection Table (Historical + 10yr forecast)
+            W('    <h4>PROJECTION TABLE</h4>')
+            W('    <div style="overflow-x:auto;">')
+            W('    <table class="data-table">')
+            W('      <thead><tr>')
+            W('        <th>Year</th>')
+
+            # Historical columns
+            for ha in hist_actuals:
+                W(f'        <th style="color:var(--muted);">{ha.get("label", "")}</th>')
+
+            # Stage 1 (FY+1 to FY+5)
+            stage1 = [p for p in proj_table if p.get('year_idx', 0) <= 5]
+            stage2 = [p for p in proj_table if p.get('year_idx', 0) > 5]
+
+            for p in stage1:
+                W(f'        <th style="color:var(--green);">{p.get("label", "")}</th>')
+            for p in stage2:
+                W(f'        <th style="color:var(--yellow);">{p.get("label", "")}</th>')
+            W('      </tr></thead>')
+            W('      <tbody>')
+
+            # Revenue row
+            W('      <tr><td style="font-weight:600;">Revenue ($B)</td>')
+            for ha in hist_actuals:
+                W(f'        <td style="color:var(--muted);">{ha.get("revenue_B", 0):.1f}</td>')
+            for p in proj_table:
+                W(f'        <td>{p.get("revenue_B", 0):.1f}</td>')
+            W('      </tr>')
+
+            # Revenue Growth
+            W('      <tr><td>YoY Growth %</td>')
+            for ha in hist_actuals:
+                g = ha.get('revenue_growth_pct', 0)
+                W(f'        <td style="color:var(--muted);">{g:.1f}%</td>')
+            for p in proj_table:
+                W(f'        <td>{p.get("revenue_growth_pct", 0):.1f}%</td>')
+            W('      </tr>')
+
+            # FCF
+            W('      <tr><td style="font-weight:600;">FCF ($B)</td>')
+            for ha in hist_actuals:
+                W(f'        <td style="color:var(--muted);">{ha.get("fcf_B", 0):.1f}</td>')
+            for p in proj_table:
+                W(f'        <td>{p.get("fcf_B", 0):.1f}</td>')
+            W('      </tr>')
+
+            # FCF Margin
+            W('      <tr><td>FCF Margin %</td>')
+            for ha in hist_actuals:
+                W(f'        <td style="color:var(--muted);">{ha.get("fcf_margin_pct", 0):.1f}%</td>')
+            for p in proj_table:
+                W(f'        <td>{p.get("fcf_margin_pct", 0):.1f}%</td>')
+            W('      </tr>')
+
+            # Discount Factor
+            W('      <tr style="border-top:2px solid var(--border);"><td>Discount Factor</td>')
+            for ha in hist_actuals:
+                W(f'        <td style="color:var(--muted);">--</td>')
+            for p in proj_table:
+                W(f'        <td>{p.get("discount_factor", 0):.4f}</td>')
+            W('      </tr>')
+
+            # PV of FCF
+            W('      <tr><td style="font-weight:600;">PV of FCF ($B)</td>')
+            for ha in hist_actuals:
+                W(f'        <td style="color:var(--muted);">--</td>')
+            for p in proj_table:
+                cv = p.get('continuing_value_B')
+                if cv and cv > 0:
+                    # Last year: PV includes terminal value
+                    W(f'        <td style="color:var(--accent);font-weight:600;">{p.get("pv_fcf_B", 0):.1f}</td>')
+                else:
+                    W(f'        <td>{p.get("pv_fcf_B", 0):.1f}</td>')
+            W('      </tr>')
+
+            # Continuing Value (only last year)
+            W('      <tr><td>Continuing Value ($B)</td>')
+            for ha in hist_actuals:
+                W(f'        <td style="color:var(--muted);">--</td>')
+            for p in proj_table:
+                cv = p.get('continuing_value_B')
+                if cv and cv > 0:
+                    W(f'        <td style="color:var(--accent);">{cv:,.1f}</td>')
+                else:
+                    W(f'        <td>--</td>')
+            W('      </tr>')
+
+            W('      </tbody>')
+            W('    </table>')
+            W('    </div>')
+
+            # Stage legend
+            W('    <div style="margin-top:8px;font-size:12px;color:var(--muted);">')
+            W('      <span style="color:var(--green);">Stage 1 (Y1-5):</span> 详细预测 | ')
+            W(f'      <span style="color:var(--yellow);">Stage 2 (Y6-10):</span> 衰减增长 (decay={ka.get("stage2_decay_factor",0.8):.2f}) | ')
+            W(f'      <span style="color:var(--accent);">Terminal:</span> Gordon Growth g={ka.get("perpetual_growth_pct",3.0):.1f}%')
+            W('    </div>')
+
+            # VALUATION BRIDGE
+            if vb:
+                W('    <h4 style="margin-top:24px;">VALUATION BRIDGE</h4>')
+                W('    <table class="data-table" style="max-width:500px;">')
+                W('      <tbody>')
+
+                bridge_rows = [
+                    ('Enterprise Value', vb.get('enterprise_value_B', 0), ''),
+                    ('(+) Cash & Equivalents', vb.get('cash_B', 0), f'{vb.get("cash_pct", 0):.1f}%'),
+                    ('(-) Minority Interest', -vb.get('minority_interest_B', 0), ''),
+                    ('(-) Total Debt', -vb.get('debt_B', 0), f'{vb.get("debt_pct", 0):.1f}%'),
+                    ('= Equity Value', vb.get('equity_value_B', 0), f'{vb.get("equity_pct", 0):.1f}%'),
+                ]
+
+                for br_label, br_val, br_note in bridge_rows:
+                    is_eq = br_label.startswith('= ')
+                    style = 'font-weight:700;border-top:2px solid var(--border);' if is_eq else ''
+                    W(f'      <tr style="{style}"><td>{br_label}</td><td>${abs(br_val):.1f}B</td><td style="color:var(--muted);font-size:12px;">{br_note}</td></tr>')
+
+                shares_m = vb.get('shares_M', 0)
+                per_share = vb.get('equity_value_per_share', 0)
+                W(f'      <tr style="border-top:2px solid var(--border);"><td>/ Shares Outstanding</td><td>{shares_m:,.0f}M</td><td></td></tr>')
+                W(f'      <tr><td style="font-weight:700;font-size:16px;color:var(--accent);">= DCF Per Share</td><td style="font-weight:700;font-size:16px;color:var(--accent);">${per_share:.2f}</td><td></td></tr>')
+
+                W('      </tbody>')
+                W('    </table>')
+
+                # EV composition
+                tv_pct = dcf.get('tv_pct_of_ev', 0)
+                stage1_pct = 100 - tv_pct
+                W(f'    <div style="margin-top:12px;font-size:13px;color:var(--muted);">EV 构成: Stage 1+2 PV = {stage1_pct:.0f}% | Terminal Value PV = {tv_pct:.0f}%</div>')
+
+            W('  </div>')
+
+        # --- PE Model Summary ---
+        pe_years = pe_mod.get('per_year', {})
+        if pe_years:
+            W('  <div class="card">')
+            W('    <h3>PE 估值 — 逐年目标价</h3>')
+            W('    <div style="overflow-x:auto;">')
+            W('    <table class="data-table">')
+            W('      <thead><tr><th>Year</th><th>Non-GAAP EPS</th><th>Target PE</th><th>Target Price</th><th>PV (Discounted)</th></tr></thead>')
+            W('      <tbody>')
+            for py_label, py in pe_years.items():
+                W(f'      <tr><td>{py_label}</td>')
+                W(f'          <td>${py.get("nongaap_eps", 0):.2f}</td>')
+                W(f'          <td>{py.get("target_pe_nongaap", 0):.1f}x</td>')
+                W(f'          <td>${py.get("nongaap_target", 0):.2f}</td>')
+                W(f'          <td>${py.get("pv_target", 0):.2f}</td></tr>')
+            W('      </tbody>')
+            W('    </table>')
+            W('    </div>')
+
+            pe_12m = pe_mod.get('target_12m', 0)
+            W(f'    <div style="margin-top:8px;font-weight:600;">PE 12M Target: ${pe_12m:.2f}</div>')
+            W('  </div>')
+
+        # --- EV/EBITDA Summary ---
+        if ev_mod:
+            W('  <div class="card">')
+            W('    <h3>EV/EBITDA 估值</h3>')
+            W('    <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">')
+
+            near = ev_mod.get('near_term', {})
+            term = ev_mod.get('terminal', {})
+
+            for ev_label, ev_data in [('近期 (FY+1E)', near), ('终期 (FY+5E)', term)]:
+                if ev_data:
+                    W(f'      <div style="padding:16px;border-radius:8px;border:1px solid var(--border);">')
+                    W(f'        <div style="font-weight:600;margin-bottom:8px;">{ev_label}</div>')
+                    W(f'        <div>EBITDA: ${ev_data.get("ebitda_B", 0):.1f}B</div>')
+                    W(f'        <div>Multiple: {ev_data.get("multiple", 0):.1f}x</div>')
+                    W(f'        <div>EV: ${ev_data.get("ev_B", 0):.1f}B</div>')
+                    W(f'        <div style="font-weight:600;margin-top:4px;">Per Share: ${ev_data.get("per_share", 0):.2f}</div>')
+                    W(f'      </div>')
+
+            W('    </div>')
+            W('  </div>')
+
+        # --- Sanity Gates ---
+        if sanity_g:
+            pass_g = sum(1 for s in sanity_g if s.get('result') == 'PASS')
+            W('  <div class="card">')
+            W(f'    <h3>Sanity Gates ({pass_g}/{len(sanity_g)})</h3>')
+            W('    <div style="display:flex;flex-wrap:wrap;gap:8px;">')
+            for sg in sanity_g:
+                r = sg.get('result', 'N/A')
+                sg_color = 'var(--green)' if r == 'PASS' else 'var(--red)'
+                W(f'      <div style="padding:6px 12px;border-radius:6px;border:1px solid {sg_color};font-size:13px;">')
+                W(f'        <span style="color:{sg_color};font-weight:600;">{r}</span> {h(sg.get("name",""))}')
+                W(f'        <div style="color:var(--muted);font-size:11px;">{h(str(sg.get("value","")))}</div>')
+                W(f'      </div>')
+            W('    </div>')
+            W('  </div>')
+
+        W('</div>')
+
+    # =====================================================
+    # STEP 17: Scenarios & Conclusion
+    # =====================================================
+    if valuation_output:
+        scenarios = valuation_output.get('scenarios', {})
+        summary = valuation_output.get('summary', {})
+
+        if scenarios:
+            W('<div class="section">')
+            W('  <h2>Step 17: 情景分析与投资结论</h2>')
+
+            # Scenario cards
+            W('  <div class="card">')
+            W('    <h3>Bull / Base / Bear 5年情景</h3>')
+            W('    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:16px;text-align:center;">')
+
+            for sc_name, sc_color_val in [('bull', 'var(--green)'), ('base', 'var(--accent)'), ('bear', 'var(--red)')]:
+                sc_data = scenarios.get(sc_name, {})
+                sc_label = sc_name.upper()
+                fy5_target = sc_data.get('fy5_target_nominal', 0)
+                fy5_pv = sc_data.get('fy5_target_pv', 0)
+                ann_ret = sc_data.get('annualized_return_pct', 0)
+                fy5_eps = sc_data.get('fy5_nongaap_eps', 0)
+                fy5_pe = sc_data.get('fy5_pe', 0)
+                ret_color = 'var(--green)' if ann_ret > 0 else 'var(--red)'
+
+                W(f'      <div style="padding:20px;border-radius:8px;border:2px solid {sc_color_val};">')
+                W(f'        <div style="font-weight:700;font-size:16px;color:{sc_color_val};">{sc_label}</div>')
+                W(f'        <div style="font-size:28px;font-weight:700;margin:8px 0;">${fy5_target:.0f}</div>')
+                W(f'        <div style="font-size:12px;color:var(--muted);">FY+5 Target (Nominal)</div>')
+                W(f'        <div style="margin-top:8px;color:{ret_color};font-weight:600;">{ann_ret:+.1f}% p.a.</div>')
+                W(f'        <div style="font-size:12px;color:var(--muted);margin-top:8px;">EPS ${fy5_eps:.2f} x {fy5_pe:.1f}x PE</div>')
+                W(f'        <div style="font-size:12px;color:var(--muted);">PV: ${fy5_pv:.0f}</div>')
+                W(f'      </div>')
+
+            W('    </div>')
+            W('  </div>')
+
+            # Summary card
+            W('  <div class="card" style="text-align:center;">')
+            W('    <h3>投资总结</h3>')
+            W('    <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:16px;max-width:600px;margin:0 auto;">')
+
+            sum_items = [
+                ('12M 目标价', f'${summary.get("target_12m", 0):.2f}'),
+                ('DCF 内在价值', f'${summary.get("dcf_intrinsic", 0):.2f}'),
+                ('模型置信度', summary.get('model_confidence', 'N/A')),
+                ('Sanity 通过率', summary.get('sanity_overall', 'N/A')),
+            ]
+            for si_label, si_val in sum_items:
+                W(f'      <div style="padding:12px;border-radius:8px;border:1px solid var(--border);">')
+                W(f'        <div style="color:var(--muted);font-size:12px;">{si_label}</div>')
+                W(f'        <div style="font-size:18px;font-weight:600;">{si_val}</div>')
+                W(f'      </div>')
+
+            W('    </div>')
+            W('  </div>')
+
+            W('</div>')
 
     # Footer
     W(f'<div class="footnote" style="text-align:center;margin-top:24px;padding:16px;border-top:1px solid var(--border);">')

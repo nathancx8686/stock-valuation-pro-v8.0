@@ -187,7 +187,7 @@ class ValidationSuite:
         return True, result
 
     def validate_step_16_output(self, output_data: Dict) -> Tuple[bool, List[str]]:
-        """Step 18: 最终输出验证"""
+        """Step 17: 情景+结论 输出验证 (formerly Step 18)"""
 
         errors = []
 
@@ -202,7 +202,7 @@ class ValidationSuite:
 
         for output_key in required_outputs:
             if output_key not in output_data:
-                errors.append(f"Step 18: Missing required output: {output_key}")
+                errors.append(f"Step 17: Missing required output: {output_key}")
 
         # ⛔10 检查：必须包含股息
         if 'total_return_including_dividend' not in output_data:

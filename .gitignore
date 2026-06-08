@@ -1,3 +1,17 @@
 __pycache__/
 *.pyc
 *.pyo
+
+# Config with API keys (use config.example.json as template)
+config.json
+
+# HTML reports (generated, not source)
+cache/**/*.html
+
+# Large data files (earnings call raw transcripts)
+cache/**/earnings_call_transcripts.json
+cache/**/earnings_call_latest.json
+
+# Full analysis markdown (generated)
+cache/**/*_full_analysis_*.md
+cache/**/*_analysis_report.md

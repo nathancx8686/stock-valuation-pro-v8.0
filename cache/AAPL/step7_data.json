@@ -1,0 +1,384 @@
+{
+  "_meta": {
+    "ticker": "AAPL",
+    "step": "step7",
+    "generated": "auto",
+    "ltm_end_date": "2026-03-28",
+    "current_price": 300.23,
+    "note": "CapEx and Buyback shown as positive (abs of FMP negative values). FCF = OCF - CapEx (FMP freeCashFlow field NOT used)."
+  },
+  "cf_table": [
+    {
+      "date": "2016-09-24",
+      "fy_label": "FY2016",
+      "ocf_B": 66.2,
+      "capex_B": 13.5,
+      "fcf_B": 52.7,
+      "sbc_B": 4.2,
+      "strict_fcf_B": 48.5,
+      "da_B": 10.5,
+      "buyback_B": 29.7,
+      "dividends_B": 12.2,
+      "debt_repayment_B": 22.1,
+      "stock_issued_B": 0.0,
+      "acquisitions_B": -0.3
+    },
+    {
+      "date": "2017-09-30",
+      "fy_label": "FY2017",
+      "ocf_B": 64.2,
+      "capex_B": 12.8,
+      "fcf_B": 51.4,
+      "sbc_B": 4.8,
+      "strict_fcf_B": 46.6,
+      "da_B": 10.2,
+      "buyback_B": 32.9,
+      "dividends_B": 12.8,
+      "debt_repayment_B": 25.2,
+      "stock_issued_B": 0.0,
+      "acquisitions_B": -0.3
+    },
+    {
+      "date": "2018-09-29",
+      "fy_label": "FY2018",
+      "ocf_B": 77.4,
+      "capex_B": 13.3,
+      "fcf_B": 64.1,
+      "sbc_B": 5.3,
+      "strict_fcf_B": 58.8,
+      "da_B": 10.9,
+      "buyback_B": 72.7,
+      "dividends_B": 13.7,
+      "debt_repayment_B": 0.4,
+      "stock_issued_B": 0.0,
+      "acquisitions_B": -0.7
+    },
+    {
+      "date": "2019-09-28",
+      "fy_label": "FY2019",
+      "ocf_B": 69.4,
+      "capex_B": 10.5,
+      "fcf_B": 58.9,
+      "sbc_B": 6.1,
+      "strict_fcf_B": 52.8,
+      "da_B": 12.5,
+      "buyback_B": 66.9,
+      "dividends_B": 14.1,
+      "debt_repayment_B": -7.8,
+      "stock_issued_B": 0.0,
+      "acquisitions_B": -0.6
+    },
+    {
+      "date": "2020-09-26",
+      "fy_label": "FY2020",
+      "ocf_B": 80.7,
+      "capex_B": 7.3,
+      "fcf_B": 73.4,
+      "sbc_B": 6.8,
+      "strict_fcf_B": 66.5,
+      "da_B": 11.1,
+      "buyback_B": 72.4,
+      "dividends_B": 14.1,
+      "debt_repayment_B": 2.5,
+      "stock_issued_B": 0.0,
+      "acquisitions_B": -1.5
+    },
+    {
+      "date": "2021-09-25",
+      "fy_label": "FY2021",
+      "ocf_B": 104.0,
+      "capex_B": 11.1,
+      "fcf_B": 93.0,
+      "sbc_B": 7.9,
+      "strict_fcf_B": 85.0,
+      "da_B": 11.3,
+      "buyback_B": 86.0,
+      "dividends_B": 14.5,
+      "debt_repayment_B": 12.7,
+      "stock_issued_B": 0.0,
+      "acquisitions_B": -0.0
+    },
+    {
+      "date": "2022-09-24",
+      "fy_label": "FY2022",
+      "ocf_B": 122.2,
+      "capex_B": 10.7,
+      "fcf_B": 111.4,
+      "sbc_B": 9.0,
+      "strict_fcf_B": 102.4,
+      "da_B": 11.1,
+      "buyback_B": 89.4,
+      "dividends_B": 14.8,
+      "debt_repayment_B": -0.1,
+      "stock_issued_B": 0.0,
+      "acquisitions_B": -0.3
+    },
+    {
+      "date": "2023-09-30",
+      "fy_label": "FY2023",
+      "ocf_B": 110.5,
+      "capex_B": 11.0,
+      "fcf_B": 99.6,
+      "sbc_B": 10.8,
+      "strict_fcf_B": 88.8,
+      "da_B": 11.5,
+      "buyback_B": 77.5,
+      "dividends_B": 15.0,
+      "debt_repayment_B": -9.9,
+      "stock_issued_B": 0.0,
+      "acquisitions_B": 0.0
+    },
+    {
+      "date": "2024-09-28",
+      "fy_label": "FY2024",
+      "ocf_B": 118.3,
+      "capex_B": 9.4,
+      "fcf_B": 108.8,
+      "sbc_B": 11.7,
+      "strict_fcf_B": 97.1,
+      "da_B": 11.4,
+      "buyback_B": 94.9,
+      "dividends_B": 15.2,
+      "debt_repayment_B": -6.0,
+      "stock_issued_B": 0.0,
+      "acquisitions_B": 0.0
+    },
+    {
+      "date": "2025-09-27",
+      "fy_label": "FY2025",
+      "ocf_B": 111.5,
+      "capex_B": 12.7,
+      "fcf_B": 98.8,
+      "sbc_B": 12.9,
+      "strict_fcf_B": 85.9,
+      "da_B": 11.7,
+      "buyback_B": 90.7,
+      "dividends_B": 15.4,
+      "debt_repayment_B": -8.5,
+      "stock_issued_B": 0.0,
+      "acquisitions_B": 0.0
+    },
+    {
+      "date": "2026-03-28",
+      "fy_label": "LTM 2026-03-28",
+      "ocf_B": 140.2,
+      "capex_B": 11.0,
+      "fcf_B": 129.2,
+      "sbc_B": 13.5,
+      "strict_fcf_B": 115.7,
+      "da_B": 12.6,
+      "buyback_B": 78.5,
+      "dividends_B": 15.6,
+      "debt_repayment_B": -14.3,
+      "stock_issued_B": 0.0,
+      "acquisitions_B": 0.0
+    }
+  ],
+  "ocf_quality": [
+    {
+      "label": "FY2021",
+      "ocf_ni_ratio": 1.1,
+      "fcf_margin_pct": 25.4,
+      "strict_fcf_margin_pct": 23.2,
+      "capex_intensity_pct": 3.0,
+      "sbc_pct_rev": 2.2,
+      "da_capex_ratio": 1.02
+    },
+    {
+      "label": "FY2022",
+      "ocf_ni_ratio": 1.22,
+      "fcf_margin_pct": 28.3,
+      "strict_fcf_margin_pct": 26.0,
+      "capex_intensity_pct": 2.7,
+      "sbc_pct_rev": 2.3,
+      "da_capex_ratio": 1.04
+    },
+    {
+      "label": "FY2023",
+      "ocf_ni_ratio": 1.14,
+      "fcf_margin_pct": 26.0,
+      "strict_fcf_margin_pct": 23.2,
+      "capex_intensity_pct": 2.9,
+      "sbc_pct_rev": 2.8,
+      "da_capex_ratio": 1.05
+    },
+    {
+      "label": "FY2024",
+      "ocf_ni_ratio": 1.26,
+      "fcf_margin_pct": 27.8,
+      "strict_fcf_margin_pct": 24.8,
+      "capex_intensity_pct": 2.4,
+      "sbc_pct_rev": 3.0,
+      "da_capex_ratio": 1.21
+    },
+    {
+      "label": "FY2025",
+      "ocf_ni_ratio": 1.0,
+      "fcf_margin_pct": 23.7,
+      "strict_fcf_margin_pct": 20.6,
+      "capex_intensity_pct": 3.1,
+      "sbc_pct_rev": 3.1,
+      "da_capex_ratio": 0.92
+    },
+    {
+      "label": "LTM",
+      "ocf_ni_ratio": 1.14,
+      "fcf_margin_pct": 28.6,
+      "strict_fcf_margin_pct": 25.6,
+      "capex_intensity_pct": 2.4,
+      "sbc_pct_rev": 3.0,
+      "da_capex_ratio": 1.14
+    }
+  ],
+  "fcf_triple_def": {
+    "standard_fcf": {
+      "formula": "OCF - CapEx",
+      "ocf_B": 140.2,
+      "capex_B": 11.0,
+      "result_B": 129.2
+    },
+    "strict_fcf": {
+      "formula": "OCF - CapEx - SBC",
+      "ocf_B": 140.2,
+      "capex_B": 11.0,
+      "sbc_B": 13.5,
+      "result_B": 115.7
+    },
+    "fcf_yield": {
+      "formula": "Standard FCF / Market Cap",
+      "fcf_B": 129.2,
+      "market_cap_B": 4433.8,
+      "current_price": 300.23,
+      "shares_B": 14.77,
+      "yield_pct": 2.9
+    }
+  },
+  "capital_alloc": {
+    "annual_rows": [
+      {
+        "label": "FY2021",
+        "fcf_B": 93.0,
+        "buyback_B": 86.0,
+        "dividends_B": 14.5,
+        "capex_B": 11.1
+      },
+      {
+        "label": "FY2022",
+        "fcf_B": 111.4,
+        "buyback_B": 89.4,
+        "dividends_B": 14.8,
+        "capex_B": 10.7
+      },
+      {
+        "label": "FY2023",
+        "fcf_B": 99.6,
+        "buyback_B": 77.5,
+        "dividends_B": 15.0,
+        "capex_B": 11.0
+      },
+      {
+        "label": "FY2024",
+        "fcf_B": 108.8,
+        "buyback_B": 94.9,
+        "dividends_B": 15.2,
+        "capex_B": 9.4
+      },
+      {
+        "label": "FY2025",
+        "fcf_B": 98.8,
+        "buyback_B": 90.7,
+        "dividends_B": 15.4,
+        "capex_B": 12.7
+      }
+    ],
+    "cumulative_5yr": {
+      "n_years": 5,
+      "period_label": "FY2021–FY2025",
+      "total_fcf_B": 511.6,
+      "total_buyback_B": 438.6,
+      "total_dividends_B": 75.0,
+      "total_capex_B": 54.9,
+      "total_shareholder_return_B": 513.6,
+      "payout_ratio_pct": 100.4,
+      "share_count_chg_pct": -11.0,
+      "shares_now_B": 15.0,
+      "shares_base_B": 16.86
+    },
+    "ltm": {
+      "label": "LTM",
+      "fcf_B": 129.2,
+      "buyback_B": 78.5,
+      "dividends_B": 15.6,
+      "capex_B": 11.0,
+      "payout_ratio_pct": 72.8
+    }
+  },
+  "cagr_momentum": {
+    "ocf": {
+      "cagr_10yr": 3.2,
+      "cagr_5yr": 6.7,
+      "cagr_3yr": -3.0
+    },
+    "fcf": {
+      "cagr_10yr": 3.5,
+      "cagr_5yr": 6.1,
+      "cagr_3yr": -3.9
+    },
+    "strict_fcf": {
+      "cagr_10yr": 2.6,
+      "cagr_5yr": 5.2,
+      "cagr_3yr": -5.7
+    },
+    "years_available": 11,
+    "note": "Strict FCF CAGR may be None when negative base/end values exist"
+  },
+  "fcf_per_share": {
+    "rows": [
+      {
+        "label": "FY2021",
+        "fcf_B": 93.0,
+        "shares_B": 16.86,
+        "fcf_per_share": 5.51,
+        "strict_fcf_per_share": 5.04
+      },
+      {
+        "label": "FY2022",
+        "fcf_B": 111.4,
+        "shares_B": 16.33,
+        "fcf_per_share": 6.83,
+        "strict_fcf_per_share": 6.27
+      },
+      {
+        "label": "FY2023",
+        "fcf_B": 99.6,
+        "shares_B": 15.81,
+        "fcf_per_share": 6.3,
+        "strict_fcf_per_share": 5.61
+      },
+      {
+        "label": "FY2024",
+        "fcf_B": 108.8,
+        "shares_B": 15.41,
+        "fcf_per_share": 7.06,
+        "strict_fcf_per_share": 6.3
+      },
+      {
+        "label": "FY2025",
+        "fcf_B": 98.8,
+        "shares_B": 15.0,
+        "fcf_per_share": 6.58,
+        "strict_fcf_per_share": 5.73
+      },
+      {
+        "label": "LTM",
+        "fcf_B": 129.2,
+        "shares_B": 14.77,
+        "fcf_per_share": 8.75,
+        "strict_fcf_per_share": 7.83
+      }
+    ],
+    "cagr": {
+      "fcf_per_share_cagr_pct": 4.5
+    }
+  }
+}

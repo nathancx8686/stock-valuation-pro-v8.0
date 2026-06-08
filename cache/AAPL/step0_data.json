@@ -1,0 +1,165 @@
+{
+  "_meta": {
+    "ticker": "AAPL",
+    "step": "step0",
+    "fiscal_year_end_month": 9,
+    "latest_annual_fy": "FY2025",
+    "latest_quarterly": "Q2",
+    "ltm_end_date": "2026-03-28",
+    "quarters_in_ltm": 4,
+    "data_files_found": {
+      "is_annual": 30,
+      "is_quarterly": 120,
+      "bs_annual": 30,
+      "bs_quarterly": 120,
+      "cf_annual": 30,
+      "cf_quarterly": 120,
+      "has_profile": true,
+      "has_estimates": true,
+      "has_prices": true
+    }
+  },
+  "is_ltm": {
+    "revenue_B": 451.4,
+    "gross_profit_B": 216.1,
+    "operating_income_B": 147.4,
+    "net_income_B": 122.6,
+    "ebitda_B": 160.3,
+    "eps": 8.29,
+    "shares_B": 14.77,
+    "gm_pct": 47.9,
+    "om_pct": 32.6,
+    "nm_pct": 27.2
+  },
+  "cf_ltm": {
+    "ocf_B": 140.2,
+    "capex_B": 11.0,
+    "fcf_B": 129.2,
+    "sbc_B": 13.5,
+    "strict_fcf_B": 115.7,
+    "buyback_B": 78.5,
+    "dividends_B": 0.0,
+    "ocf_ni_ratio": 1.14,
+    "fcf_margin_pct": 28.6
+  },
+  "bs_latest_q": {
+    "quarter_label": "Q2 (2026-03-28)",
+    "date": "2026-03-28",
+    "total_assets_B": 371.1,
+    "total_liabilities_B": 264.6,
+    "equity_B": 106.5,
+    "cash_B": 68.5,
+    "total_debt_B": 84.7,
+    "shares_M": 14768.0,
+    "net_debt_B": 16.2
+  },
+  "valuation": {
+    "price": 300.23,
+    "price_date": "2026-05-15",
+    "ltm_gaap_eps": 8.29,
+    "ltm_gaap_pe": 36.2,
+    "market_cap_B": 4433.8,
+    "ev_B": 4450.0,
+    "fcf_yield_pct": 2.91
+  },
+  "analyst_consensus": [
+    {
+      "fy": "FY2030",
+      "date": "2030-09-27",
+      "revenue_avg_B": 627.7,
+      "eps_avg": 12.6,
+      "ebitda_avg_B": 226.5,
+      "ni_avg_B": 189.1,
+      "analysts_rev": 17,
+      "analysts_eps": 15
+    },
+    {
+      "fy": "FY2029",
+      "date": "2029-09-27",
+      "revenue_avg_B": 594.9,
+      "eps_avg": 11.62,
+      "ebitda_avg_B": 214.7,
+      "ni_avg_B": 174.4,
+      "analysts_rev": 13,
+      "analysts_eps": 9
+    },
+    {
+      "fy": "FY2028",
+      "date": "2028-09-27",
+      "revenue_avg_B": 546.6,
+      "eps_avg": 10.51,
+      "ebitda_avg_B": 197.3,
+      "ni_avg_B": 152.2,
+      "analysts_rev": 21,
+      "analysts_eps": 19
+    },
+    {
+      "fy": "FY2027",
+      "date": "2027-09-27",
+      "revenue_avg_B": 515.0,
+      "eps_avg": 9.57,
+      "ebitda_avg_B": 185.9,
+      "ni_avg_B": 138.8,
+      "analysts_rev": 31,
+      "analysts_eps": 32
+    },
+    {
+      "fy": "FY2026",
+      "date": "2026-09-27",
+      "revenue_avg_B": 475.8,
+      "eps_avg": 8.72,
+      "ebitda_avg_B": 171.7,
+      "ni_avg_B": 131.1,
+      "analysts_rev": 26,
+      "analysts_eps": 32
+    },
+    {
+      "fy": "FY2025",
+      "date": "2025-09-27",
+      "revenue_avg_B": 415.4,
+      "eps_avg": 7.38,
+      "ebitda_avg_B": 149.9,
+      "ni_avg_B": 109.9,
+      "analysts_rev": 25,
+      "analysts_eps": 27
+    }
+  ],
+  "consensus_current_fy": {
+    "fy": "FY2026",
+    "revenue_B": 475.8,
+    "analysts": 26,
+    "label": "FY+0 (current)"
+  },
+  "consensus_revenue_B": [
+    {
+      "fy": "FY2027",
+      "revenue_B": 515.0,
+      "analysts": 31
+    },
+    {
+      "fy": "FY2028",
+      "revenue_B": 546.6,
+      "analysts": 21
+    },
+    {
+      "fy": "FY2029",
+      "revenue_B": 594.9,
+      "analysts": 13
+    },
+    {
+      "fy": "FY2030",
+      "revenue_B": 627.7,
+      "analysts": 17
+    }
+  ],
+  "profile": {
+    "name": "Apple Inc.",
+    "sector": "Technology",
+    "industry": "Consumer Electronics",
+    "description": "Apple Inc. designs, manufactures, and markets smartphones, personal computers, tablets, wearables, and accessories worldwide. The company offers iPhone, a line of smartphones; Mac, a line of personal computers; iPad, a line of multi-purpose tablets; and wearables, home, and accessories comprising AirPods, Apple TV, Apple Watch, Beats products, and HomePod. It also provides AppleCare support and cloud services; and operates various platforms, including the App Store that allow customers to discov",
+    "country": "US",
+    "exchange": "",
+    "ipo_date": "1980-12-12",
+    "employees": "164000"
+  }
+}
