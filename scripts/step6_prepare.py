@@ -448,6 +448,158 @@ def build_working_capital(annual_bs, is_annual, cf_annual, n_years=5):
     return result
 
 
+def render_tables_html(data):
+    """Pre-render all Step 6 tables as HTML fragments."""
+    html_parts = []
+
+    # --- BS Table ---
+    bs_table = data["bs_table"]
+    headers = [col["fy_label"] for col in bs_table]
+    metrics = [
+        ("Total Assets ($B)", "total_assets_B"), ("Current Assets ($B)", "current_assets_B"),
+        ("Cash & ST Inv ($B)", "cash_B"), ("Receivables ($B)", "receivables_B"),
+        ("Inventory ($B)", "inventory_B"), ("Non-Current Assets ($B)", "noncurrent_assets_B"),
+        ("PP&E Net ($B)", "ppe_net_B"), ("Goodwill ($B)", "goodwill_B"),
+        ("Intangibles ($B)", "intangibles_B"), ("GW+Intangibles ($B)", "gwi_B"),
+        ("Total Liabilities ($B)", "total_liab_B"), ("Current Liabilities ($B)", "current_liab_B"),
+        ("Non-Current Liabilities ($B)", "noncurrent_liab_B"), ("Payables ($B)", "payables_B"),
+        ("Short-Term Debt ($B)", "short_term_debt_B"), ("Long-Term Debt ($B)", "long_term_debt_B"),
+        ("Total Debt ($B)", "total_debt_B"), ("Net Debt ($B)", "net_debt_B"),
+        ("Stockholders' Equity ($B)", "equity_B"), ("Retained Earnings ($B)", "retained_earnings_B"),
+        ("Shares (B)", "shares_B"), ("Book Value / Share", "book_value_per_share"),
+        ("Net Debt / Equity %", "net_debt_to_equity_pct"),
+    ]
+
+    html_parts.append('<h3>Table 6a: Balance Sheet (10-Year + Latest Quarter)</h3>')
+    html_parts.append('<div class="table-scroll"><table class="fs-table"><thead><tr><th>Line Item</th>')
+    for h in headers:
+        html_parts.append(f'<th>{h}</th>')
+    html_parts.append('</tr></thead><tbody>')
+    for label, key in metrics:
+        html_parts.append(f'<tr><td class="row-label">{label}</td>')
+        for col in bs_table:
+            val = col.get(key)
+            if val is None:
+                cell = "—"
+            elif "pct" in key:
+                cell = f"{val:.1f}%"
+            elif key == "book_value_per_share":
+                cell = f"${val:.2f}"
+            elif key == "shares_B":
+                cell = f"{val:.2f}"
+            else:
+                cell = f"{val:.1f}"
+            html_parts.append(f'<td>{cell}</td>')
+        html_parts.append('</tr>')
+    html_parts.append('</tbody></table></div>')
+
+    # --- Ratios Table ---
+    ratios = data.get("ratios_table", [])
+    if ratios:
+        html_parts.append('<h3>Table 6b: Key Ratios (5-Year)</h3>')
+        ratio_metrics = [
+            ("Current Ratio", "current_ratio", "x"), ("Quick Ratio", "quick_ratio", "x"),
+            ("Debt / Equity", "debt_to_equity", "x"), ("Net Debt / EBITDA", "net_debt_ebitda", "x"),
+            ("Interest Coverage", "interest_coverage", "x"), ("Equity Ratio %", "equity_ratio_pct", "%"),
+            ("Book Value / Share", "book_value_per_share", "$"),
+        ]
+        html_parts.append('<table class="fs-table"><thead><tr><th>Metric</th>')
+        for r in ratios:
+            html_parts.append(f'<th>{r["fy_label"]}</th>')
+        html_parts.append('</tr></thead><tbody>')
+        for label, key, suffix in ratio_metrics:
+            html_parts.append(f'<tr><td class="row-label">{label}</td>')
+            for r in ratios:
+                val = r.get(key)
+                if val is None:
+                    cell = "—"
+                elif suffix == "$":
+                    cell = f"${val:.2f}"
+                elif suffix == "%":
+                    cell = f"{val:.1f}%"
+                else:
+                    cell = f"{val:.1f}x"
+                html_parts.append(f'<td>{cell}</td>')
+            html_parts.append('</tr>')
+        html_parts.append('</tbody></table>')
+
+    # --- DuPont ---
+    dupont = data.get("dupont_decomposition", [])
+    if dupont:
+        html_parts.append('<h3>Table 6c: DuPont ROE Decomposition</h3>')
+        dp_metrics = [
+            ("ROE %", "roe_pct", "%"), ("Net Margin %", "net_margin_pct", "%"),
+            ("Asset Turnover", "asset_turnover", "x"), ("Equity Multiplier", "equity_multiplier", "x"),
+        ]
+        html_parts.append('<table class="fs-table"><thead><tr><th>Component</th>')
+        for d in dupont:
+            html_parts.append(f'<th>{d["fy_label"]}</th>')
+        html_parts.append('</tr></thead><tbody>')
+        for label, key, suffix in dp_metrics:
+            html_parts.append(f'<tr><td class="row-label">{label}</td>')
+            for d in dupont:
+                val = d.get(key)
+                if val is None:
+                    cell = "—"
+                elif suffix == "%":
+                    cell = f"{val:.1f}%"
+                else:
+                    cell = f"{val:.2f}x"
+                html_parts.append(f'<td>{cell}</td>')
+            html_parts.append('</tr>')
+        html_parts.append('</tbody></table>')
+
+    # --- Capital Structure ---
+    cap = data.get("capital_structure_trend", {})
+    if cap.get("series"):
+        html_parts.append(f'<h3>Table 6d: Capital Structure Trend (Direction: {cap.get("trend_direction", "—")})</h3>')
+        cs_metrics = [
+            ("Cash ($B)", "cash_B"), ("Total Debt ($B)", "total_debt_B"),
+            ("Net Debt ($B)", "net_debt_B"), ("Equity ($B)", "equity_B"),
+            ("Net Debt / Equity", "net_debt_to_equity"),
+        ]
+        html_parts.append('<table class="fs-table"><thead><tr><th>Metric</th>')
+        for s in cap["series"]:
+            html_parts.append(f'<th>{s["fy_label"]}</th>')
+        html_parts.append('</tr></thead><tbody>')
+        for label, key in cs_metrics:
+            html_parts.append(f'<tr><td class="row-label">{label}</td>')
+            for s in cap["series"]:
+                val = s.get(key)
+                if val is None:
+                    cell = "—"
+                elif key == "net_debt_to_equity":
+                    cell = f"{val:.2f}x"
+                else:
+                    cell = f"{val:.1f}"
+                html_parts.append(f'<td>{cell}</td>')
+            html_parts.append('</tr>')
+        html_parts.append('</tbody></table>')
+
+    # --- Working Capital ---
+    wc = data.get("working_capital", [])
+    if wc:
+        html_parts.append('<h3>Table 6e: Working Capital Efficiency</h3>')
+        wc_metrics = [
+            ("DSO (days)", "dso_days"), ("DIO (days)", "dio_days"),
+            ("DPO (days)", "dpo_days"), ("CCC (days)", "ccc_days"),
+        ]
+        html_parts.append('<table class="fs-table"><thead><tr><th>Metric</th>')
+        for w in wc:
+            html_parts.append(f'<th>{w["fy_label"]}</th>')
+        html_parts.append('</tr></thead><tbody>')
+        for label, key in wc_metrics:
+            html_parts.append(f'<tr><td class="row-label">{label}</td>')
+            for w in wc:
+                val = w.get(key)
+                cell = f"{val:.1f}" if val is not None else "—"
+                html_parts.append(f'<td>{cell}</td>')
+            html_parts.append('</tr>')
+        html_parts.append('</tbody></table>')
+
+    return '\n'.join(html_parts)
+
+
 def main():
     if len(sys.argv) < 2:
         print("Usage: python step6_prepare.py <TICKER>")
@@ -555,6 +707,14 @@ def main():
               f"DIO={w['dio_days']}d  "
               f"DPO={w['dpo_days']}d  "
               f"CCC={w['ccc_days']}d")
+
+    # Render pre-built HTML tables
+    print("\n  Rendering HTML tables...")
+    tables_html = render_tables_html(output)
+    tables_path = os.path.join(cache_path, "step6_tables.html")
+    with open(tables_path, "w", encoding="utf-8") as f:
+        f.write(tables_html)
+    print(f"Saved: {tables_path}")
 
 
 if __name__ == "__main__":

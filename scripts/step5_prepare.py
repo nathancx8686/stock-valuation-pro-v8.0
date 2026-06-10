@@ -360,6 +360,116 @@ def build_segment_trends(segments_data, n_years=4):
     return results
 
 
+def render_tables_html(data):
+    """Pre-render all Step 5 tables as HTML fragments. LLM never touches table building."""
+    html_parts = []
+
+    # --- Table 5a: Income Statement (10yr + LTM) ---
+    is_table = data["is_table"]
+    metrics = [
+        ("Revenue ($B)", "revenue_B", "num"), ("YoY Growth %", "rev_yoy_pct", "pct"),
+        ("Cost of Revenue ($B)", "cost_of_revenue_B", "num"), ("Gross Profit ($B)", "gross_profit_B", "num"),
+        ("Gross Margin %", "gm_pct", "pct"), ("R&D ($B)", "rd_B", "num"), ("R&D % of Rev", "rd_pct", "pct"),
+        ("SGA ($B)", "sga_B", "num"), ("SGA % of Rev", "sga_pct", "pct"),
+        ("Total OpEx ($B)", "total_opex_B", "num"), ("EBIT ($B)", "operating_income_B", "num"),
+        ("Operating Margin %", "om_pct", "pct"), ("Interest Expense ($B)", "interest_expense_B", "num"),
+        ("Other Inc/(Exp) ($B)", "other_income_B", "num"), ("Pre-Tax Income ($B)", "pretax_income_B", "num"),
+        ("Income Tax ($B)", "income_tax_B", "num"), ("Eff. Tax Rate %", "effective_tax_rate", "pct"),
+        ("GAAP Net Income ($B)", "net_income_B", "num"), ("Net Margin %", "nm_pct", "pct"),
+        ("GAAP EPS (dil)", "eps", "eps"), ("Diluted Shares (B)", "shares_B", "shares"),
+        ("D&A ($B)", "da_B", "num"), ("SBC ($B)", "sbc_B", "num"), ("SBC % of Rev", "sbc_pct", "pct"),
+        ("EBITDA ($B)", "ebitda_B", "num"), ("EBITDA Margin %", "ebitda_margin", "pct"),
+    ]
+
+    headers = [col["fy_label"] for col in is_table]
+    html_parts.append('<h3>Table 5a: Income Statement (10-Year + LTM)</h3>')
+    html_parts.append('<div class="table-scroll"><table class="fs-table">')
+    html_parts.append('<thead><tr><th>Line Item</th>')
+    for h in headers:
+        html_parts.append(f'<th>{h}</th>')
+    html_parts.append('</tr></thead><tbody>')
+
+    for label, key, fmt in metrics:
+        is_pct = fmt == "pct"
+        html_parts.append(f'<tr><td class="row-label">{label}</td>')
+        for col in is_table:
+            val = col.get(key)
+            if val is None:
+                cell = "—"
+            elif fmt == "pct":
+                cell = f"{val:.1f}%"
+            elif fmt == "eps":
+                cell = f"${val:.2f}"
+            elif fmt == "shares":
+                cell = f"{val:.2f}"
+            else:
+                cell = f"{val:.1f}"
+            html_parts.append(f'<td>{cell}</td>')
+        html_parts.append('</tr>')
+
+    html_parts.append('</tbody></table></div>')
+
+    # --- Table 5a-2: Triple CAGR ---
+    cagr = data.get("cagr_table", {})
+    if cagr:
+        html_parts.append('<h3>Table 5a-2: Triple CAGR</h3>')
+        html_parts.append('<table class="fs-table"><thead><tr><th>Metric</th><th>10-Year</th><th>5-Year</th><th>3-Year</th></tr></thead><tbody>')
+        for metric_name, metric_data in cagr.items():
+            c10 = metric_data.get("cagr_10yr")
+            c5 = metric_data.get("cagr_5yr")
+            c3 = metric_data.get("cagr_3yr")
+            html_parts.append(f'<tr><td class="row-label">{metric_name}</td>')
+            html_parts.append(f'<td>{c10:.1f}%</td>' if c10 is not None else '<td>—</td>')
+            html_parts.append(f'<td>{c5:.1f}%</td>' if c5 is not None else '<td>—</td>')
+            html_parts.append(f'<td>{c3:.1f}%</td>' if c3 is not None else '<td>—</td>')
+            html_parts.append('</tr>')
+        html_parts.append('</tbody></table>')
+
+    # --- Table 5a-3/4: Segment Trends ---
+    for seg_key, seg_title in [("product_segment_trends", "Product Segment Trends"),
+                                ("geo_segment_trends", "Geo Segment Trends")]:
+        seg = data.get(seg_key)
+        if seg:
+            html_parts.append(f'<h3>Table: {seg_title}</h3>')
+            html_parts.append('<table class="fs-table"><thead><tr><th>Segment</th><th>Revenue ($B)</th><th>% of Total</th><th>CAGR</th></tr></thead><tbody>')
+            for s in seg:
+                cagr_str = f"{s['cagr_pct']:.1f}% ({s['cagr_years']}yr)" if s.get("cagr_pct") is not None else "—"
+                html_parts.append(f'<tr><td>{s["segment"]}</td><td>{s["revenue_B"]:.1f}</td><td>{s["pct_of_total"]:.1f}%</td><td>{cagr_str}</td></tr>')
+            html_parts.append('</tbody></table>')
+
+    # --- Table 5c: PE Channel ---
+    pe = data.get("pe_channel")
+    if pe:
+        html_parts.append('<h3>Table 5c: PE Valuation Channel</h3>')
+        html_parts.append('<table class="fs-table"><thead><tr><th>Metric</th><th>Value</th></tr></thead><tbody>')
+        pe_rows = [
+            ("Data Points (total / cleaned)", f"{pe.get('data_points_total', '—')} / {pe.get('data_points_cleaned', '—')}"),
+            ("P10", f"{pe['p10']:.1f}x" if pe.get('p10') else "—"),
+            ("P25 (Bear Fair Value)", f"{pe['p25']:.1f}x → ${pe.get('fair_value_bear_p25', '—')}" if pe.get('p25') else "—"),
+            ("P50 (Base Fair Value)", f"{pe['p50']:.1f}x → ${pe.get('fair_value_base_p50', '—')}" if pe.get('p50') else "—"),
+            ("P75 (Bull Fair Value)", f"{pe['p75']:.1f}x → ${pe.get('fair_value_bull_p75', '—')}" if pe.get('p75') else "—"),
+            ("P90", f"{pe['p90']:.1f}x" if pe.get('p90') else "—"),
+            ("Current TTM PE", f"{pe['current_ttm_pe']:.1f}x" if pe.get('current_ttm_pe') else "—"),
+            ("Current Percentile", pe.get('current_percentile', '—')),
+            ("vs Base Fair Value", f"{pe.get('vs_base_pct', '—')}%"),
+        ]
+        for label, val in pe_rows:
+            html_parts.append(f'<tr><td class="row-label">{label}</td><td>{val}</td></tr>')
+        html_parts.append('</tbody></table>')
+
+    # --- Table 5c-2: G/NG Ratio ---
+    gng = data.get("gng_ratio")
+    if gng and gng.get("history"):
+        html_parts.append('<h3>Table 5c-2: GAAP / Non-GAAP Conversion Ratio</h3>')
+        html_parts.append('<table class="fs-table"><thead><tr><th>Year</th><th>GAAP EPS</th><th>Non-GAAP EPS</th><th>Ratio</th></tr></thead><tbody>')
+        for r in gng["history"]:
+            html_parts.append(f'<tr><td>{r["year"]}</td><td>${r["gaap_eps"]:.2f}</td><td>${r["nongaap_eps"]:.2f}</td><td>{r["ratio"]:.3f}</td></tr>')
+        html_parts.append(f'<tr style="font-weight:bold"><td>Median</td><td colspan="2"></td><td>{gng["median_ratio"]:.3f}</td></tr>')
+        html_parts.append('</tbody></table>')
+
+    return '\n'.join(html_parts)
+
+
 def main():
     if len(sys.argv) < 2:
         print("Usage: python step5_prepare.py <TICKER> [--price XXX.XX]")
@@ -487,6 +597,14 @@ def main():
         print(f"Product Segments: {len(product_trends)} segments with CAGR")
     if geo_trends:
         print(f"Geo Segments: {len(geo_trends)} regions with CAGR")
+
+    # Render pre-built HTML tables
+    print("\n  Rendering HTML tables...")
+    tables_html = render_tables_html(output)
+    tables_path = os.path.join(cache_path, "step5_tables.html")
+    with open(tables_path, "w", encoding="utf-8") as f:
+        f.write(tables_html)
+    print(f"Saved: {tables_path}")
 
 
 if __name__ == "__main__":

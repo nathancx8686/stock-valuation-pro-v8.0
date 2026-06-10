@@ -54,10 +54,21 @@ Template (max 25 words, mandatory):
   "[Company] is a [business model] serving [customer segment] via [primary revenue mechanism]"
   NO adjectives without an attached data point from profile.json.
 
-### 1c — Plain-Language Analogy
+### 1c — Plain-Language Analogy (English)
 Exactly 2 sentences:
   Sentence 1: "Think of it as [analogy]."
   Sentence 2: Concrete customer use case + #1 revenue driver % attached.
+
+### 1c-zh — 大白话商业模式（中文，必填）
+用3-4句中文，像跟朋友解释"这公司怎么赚钱的"。
+要求：
+  - 不用任何英文专业术语（SaaS、E&S、P&C 等必须翻译或解释）
+  - 说清楚：卖什么 → 卖给谁 → 怎么赚钱 → 为什么别人抢不走
+  - 用具体数字（营收占比、客户数、市占率等）
+  - 语气像聊天，不像研报
+
+示例（保险公司）：
+  "这家公司专门做别人不愿意做的保险——比如建筑工地出事故、特种化学品泄漏这类风险高、但也收费高的生意。它靠自己开发的技术系统，运营成本比同行低了10个百分点，相当于每收100块保费比对手多赚10块。全美这类特殊保险市场大概占整个财产险的15%，而且份额还在扩大。"
 
 ### 1d — Retention/Lock-in Metric
 State ONE quantifiable metric only. Acceptable formats:
@@ -148,6 +159,8 @@ HANDOFF_JSON:
 {
   "ticker": "{TICKER}",
   "business_type": "[TYPE]",
+  "business_model": "[1c English plain-language analogy, 2 sentences]",
+  "business_model_zh": "[1c-zh 中文大白话商业模式, 3-4句]",
   "primary_segment": "[SEGMENT NAME]",
   "primary_segment_pct": [X],
   "recurring_revenue_pct": [X],

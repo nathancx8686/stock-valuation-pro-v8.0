@@ -1,243 +1,287 @@
 # Step 5: Income Statement Analysis (10-Year)
+# Version: v10.1 — DATA/ANALYSIS split
+# Pre-requisite: `python scripts/step5_prepare.py {TICKER}` already ran, `step5_data.json` exists
 
 <instructions>
-Analyze 10-year income statement trends, identify revenue quality and cost structure patterns, and derive current GAAP/Non-GAAP PE baseline.
+This executor has TWO distinct zones:
+- **DATA ZONE** (Section 5a, 5c tables): Format numbers from `step5_data.json`. Do NOT recalculate.
+- **ANALYSIS ZONE** (Section 5b, 5c interpretation): LLM MUST write original analysis. This is your primary job.
+
+Token budget guidance: ~30% on data formatting, ~70% on analysis writing.
 
 **Hard Rules:**
-- Never use historical PE from memory — look up from data
-- GAAP PE must be > Non-GAAP PE (if violated, calculation error — rework immediately)
+- Never recalculate numbers that are already in step5_data.json
+- GAAP PE must be > Non-GAAP PE (if violated, flag as data error)
 - Never mix GAAP and Non-GAAP in same calculation
 
 > **MANDATORY: See `executors/ttm-display-rules.md` for TTM display rules.**
-> IS 是流量表 — 最后一列必须是 LTM (最近4季度加总)，不是最新完整财年。
-> 当前 PE 必须用 LTM EPS 计算。列标题: `LTM (截至 YYYY-MM-DD)`。
+> IS is a flow statement — last column must be LTM (latest 4Q sum), not latest full FY.
+> Current PE must use LTM EPS. Column header: `LTM (ending YYYY-MM-DD)`.
 </instructions>
 
-<data_inputs>
-- Annual income statements: `cache/{TICKER}/income_statement_annual.json` (10+ years)
-- Quarterly income statements: `cache/{TICKER}/income_statement_quarterly.json`
-- TTM data: Manually calculated in Step 0
-- Income statement growth: `cache/{TICKER}/income_statement_growth.json`
-- Current price + diluted shares: From Step 0
-- Historical PE: `cache/{TICKER}/key_metrics_annual.json`
-</data_inputs>
+<data_source>
+ALL numerical data comes from: `cache/{TICKER}/step5_data.json`
 
-<analysis_steps>
+The JSON contains:
+- `is_table[]` — 10yr annual + LTM, each row has: revenue_B, gm_pct, om_pct, nm_pct, eps, shares_B, sbc_B, ebitda_B, etc.
+- `cagr_table{}` — Revenue/GP/EBIT/NI/EPS x 10yr/5yr/3yr CAGR
+- `pe_channel{}` — p10/p25/p50/p75/p90, current_ttm_pe, current_percentile, fair_value_bear/base/bull
+- `gng_ratio{}` — 5yr history of GAAP/Non-GAAP EPS ratio + median
+- `product_segment_trends[]` — segment revenue, pct_of_total, CAGR
+- `geo_segment_trends[]` — geo revenue, pct_of_total, CAGR
+- `_meta{}` — ticker, ltm_end_date, current_price, ltm_eps
 
-## 5a: Build 10-Year Income Statement Table
+Supplementary (for analysis context, NOT for numbers):
+- `cache/{TICKER}/earnings_call_summary.json` — management guidance + key numbers
+</data_source>
 
-1. **Extract** all line items for 10 completed fiscal years from `income_statement_annual.json`.
-2. **Calculate LTM** from `income_statement_quarterly.json`: sum of most recent 4 quarters.
-   - All flow items (Revenue, GP, EBIT, NI, SBC, R&D, SGA) = 4Q sum
-   - Shares (diluted) = latest single quarter value (NOT summed)
-   - Margins = LTM numerator / LTM Revenue (recalculate, do NOT copy annual margins)
-3. **Display** table with columns: `FY-9 | ... | FY-1 | FY0 (Annual) | LTM (截至 YYYY-MM-DD)`
-4. **Calculate** YoY growth % for revenue.
-5. **If** company public <10 years, leave early columns blank.
-6. **Current PE** = Current Price / LTM GAAP EPS (NEVER use annual EPS)
+---
 
-Output table (~20 line items):
-| Line Item | FY-9 | FY-8 | ... | FY0 (Annual) | LTM (截至 MM/DD/YY) |
-|-----------|------|------|-----|------|-----------|
-| Revenue ($M) | | | | | |
-| YoY Growth % | — | | | | |
-| Cost of Revenue | | | | | |
-| Gross Profit | | | | | |
-| Gross Margin % | | | | | |
-| R&D ($M) | | | | | |
-| R&D % of Revenue | | | | | |
-| SGA ($M) | | | | | |
-| SGA % of Revenue | | | | | |
-| Total OpEx | | | | | |
-| Operating Income (EBIT) | | | | | |
-| Operating Margin % | | | | | |
-| Interest Expense | | | | | |
-| Other Income/(Expense) | | | | | |
-| Pre-Tax Income | | | | | |
-| Income Tax | | | | | |
-| Effective Tax Rate % | | | | | |
-| GAAP Net Income | | | | | |
-| Net Margin % | | | | | |
-| GAAP EPS (diluted) | | | | | |
-| Diluted Shares (M) | | | | | |
-| D&A ($M) | | | | | |
-| SBC ($M) | | | | | |
-| SBC % of Revenue | | | | | |
-| EBITDA ($M) | | | | | |
-| EBITDA Margin % | | | | | |
+## ============================================================
+## 5a: DATA ZONE — IS Table + CAGR Table (from step5_data.json)
+## ============================================================
 
-## 5b: Trend Analysis
+### Instructions for 5a
 
-### Calculate Triple CAGR
+1. **Read** `step5_data.json` → `is_table[]` array
+2. **Format** into markdown table. Columns = each entry's `fy_label`. Last column = LTM.
+3. **Do NOT recalculate** any values. Copy `revenue_B`, `gm_pct`, `om_pct`, etc. directly.
+4. **CAGR table**: Read from `cagr_table{}`, format as 5-metric x 3-period table.
+5. **Segment tables** (if available): Read from `product_segment_trends[]` / `geo_segment_trends[]`.
 
-6. **Calculate** CAGR for 10yr, 5yr, and 3yr periods:
+Output: Standard IS table (~20 line items) + CAGR table + Segment tables.
 
-| Period | Revenue | Gross Profit | EBIT | Net Income | EPS |
-|--------|---------|-------------|------|-----------|-----|
-| 10-Year | % | % | % | % | % |
-| 5-Year | % | % | % | % | % |
-| 3-Year | % | % | % | % | % |
+This section should be mechanical formatting only — no commentary, no interpretation.
 
-### Apply Materiality Rule to Each Trend
+```
+TABLE 5a: Income Statement (10-Year + LTM)
+Source: step5_data.json
 
-7. **Analyze** each trend using this materiality filter:
-   - **Must Analyze** (2-3 sentences + cause): Item >10% of Revenue AND trend changed >300bp or >20% over period
-   - **Flag Only** (arrow + 1 sentence): Item >5% but stable, OR small item with big change
-   - **Data Only** (no comment): Item <5% and stable
+| Line Item          | FY-9 | FY-8 | ... | FY0 | LTM (ending MM/DD/YY) |
+|--------------------|------|------|-----|-----|------------------------|
+| Revenue ($B)       |      |      |     |     |                        |
+| YoY Growth %       |  --  |      |     |     |                        |
+| Cost of Revenue    |      |      |     |     |                        |
+| Gross Profit       |      |      |     |     |                        |
+| Gross Margin %     |      |      |     |     |                        |
+| R&D ($B)           |      |      |     |     |                        |
+| R&D % of Rev       |      |      |     |     |                        |
+| SGA ($B)           |      |      |     |     |                        |
+| SGA % of Rev       |      |      |     |     |                        |
+| Total OpEx         |      |      |     |     |                        |
+| EBIT ($B)          |      |      |     |     |                        |
+| Operating Margin % |      |      |     |     |                        |
+| Interest Expense   |      |      |     |     |                        |
+| Other Inc/(Exp)    |      |      |     |     |                        |
+| Pre-Tax Income     |      |      |     |     |                        |
+| Income Tax         |      |      |     |     |                        |
+| Eff. Tax Rate %    |      |      |     |     |                        |
+| GAAP Net Income    |      |      |     |     |                        |
+| Net Margin %       |      |      |     |     |                        |
+| GAAP EPS (dil)     |      |      |     |     |                        |
+| Diluted Shares (B) |      |      |     |     |                        |
+| D&A ($B)           |      |      |     |     |                        |
+| SBC ($B)           |      |      |     |     |                        |
+| SBC % of Rev       |      |      |     |     |                        |
+| EBITDA ($B)        |      |      |     |     |                        |
+| EBITDA Margin %    |      |      |     |     |                        |
 
-8. **Always analyze** Operating Margin trend regardless of materiality — it's the most important profitability metric.
+TABLE 5a-2: Triple CAGR
+Source: step5_data.json → cagr_table
 
-Required trend assessments (if material):
-- **Revenue Growth**: Accelerating / stable / decelerating? Organic vs M&A?
-- **Gross Margin**: Pricing power? Product mix shift? Input cost change?
-- **R&D % of Revenue**: Investing more or leveraging scale?
-- **SGA % of Revenue**: Go-to-market efficiency improving?
-- **Operating Margin**: What's the primary driver of expansion/compression?
-- **Net Margin**: Does it diverge from OM trend? Why? (interest, taxes, one-time)
-- **SBC % of Revenue**: If >7% or changed >200bp, flag for FCF impact
-- **Effective Tax Rate**: If <10%, >35%, or volatile, investigate
-- **Diluted Shares**: If changed >5%, quantify buyback vs SBC offset
+| Metric    | 10-Year | 5-Year | 3-Year |
+|-----------|---------|--------|--------|
+| Revenue   |   %     |   %    |   %    |
+| Gross Profit |  %   |   %    |   %    |
+| EBIT      |   %     |   %    |   %    |
+| Net Income|   %     |   %    |   %    |
+| EPS       |   %     |   %    |   %    |
 
-<guidelines>
-- **Distinguish growth sources**: Revenue growing 20% from M&A is very different from 20% organic. Check if acquired revenue is inflating the CAGR.
-- **Look for margin inflection points**: Did margins shift sharply in a specific year? Identify the cause (new product launch, restructuring, pricing change, COVID).
-- **Compare growth rates across the P&L**: If Revenue CAGR > EBIT CAGR, operating leverage is negative (costs growing faster). If EBIT CAGR > Revenue CAGR, positive leverage.
-- **Question sustainability**: A gross margin that expanded 500bp in 2 years — is this a structural shift or a cyclical peak?
-- **Watch EPS vs Net Income divergence**: If EPS CAGR > NI CAGR, buybacks are boosting per-share growth. If EPS CAGR < NI CAGR, dilution is eroding it.
-</guidelines>
+[If segment data available:]
+TABLE 5a-3: Product Segment Trends
+TABLE 5a-4: Geo Segment Trends
+```
 
-## 5c: GAAP/Non-GAAP PE Derivation
+---
+
+## ============================================================
+## 5b: ANALYSIS ZONE — Trend Analysis (LLM MUST WRITE)
+## ============================================================
+
+### Instructions for 5b
+
+**THIS IS YOUR PRIMARY VALUE-ADD. Do not skip or abbreviate.**
+
+Read the numbers from the tables you just formatted in 5a + earnings call summary.
+Write trend analysis following these rules:
+
+### Materiality Filter
+
+For each P&L line item, apply this filter to decide depth of analysis:
+
+| Category | Criteria | Required Output |
+|----------|----------|-----------------|
+| **Must Analyze** | >10% of Rev AND trend changed >300bp or >20% over 3yr | 2-3 sentences + root cause + EC citation |
+| **Flag Only** | >5% of Rev but stable, OR small item with big change | Arrow + 1 sentence |
+| **Data Only** | <5% of Rev and stable | No comment needed |
+
+**Operating Margin must ALWAYS be analyzed regardless of materiality.**
+
+### Required Analysis Points (write each that qualifies as "Must Analyze")
+
+For each qualifying item, write in this structure:
+```
+**[Item Name]**: [direction arrow] [X]% -> [Y]% over [N]yr ([+/-Zbps])
+[Root cause explanation — be specific: product mix? pricing? input costs? M&A? restructuring?]
+[EC citation if available]: "[EC Q#'YY Speaker]: '[paraphrased guidance]'"
+[Sustainability judgment]: Is this structural or cyclical? What would reverse it?
+```
+
+Items to evaluate (analyze if material, flag if borderline, skip if immaterial):
+
+1. **Revenue Growth**: Accelerating/stable/decelerating? Organic vs M&A? Compare 10yr vs 5yr vs 3yr CAGR direction.
+2. **Gross Margin**: Pricing power signal. Product mix shift? Input cost change? Segment-driven?
+3. **R&D % of Revenue**: Investing more or leveraging scale? Compare to peers.
+4. **SGA % of Revenue**: Go-to-market efficiency improving? Fixed cost leverage?
+5. **Operating Margin**: PRIMARY ANALYSIS — what's the dominant driver of expansion/compression? Decompose into GM change + OpEx leverage.
+6. **Net Margin**: Does it diverge from OM trend? Why? (interest, taxes, one-time items)
+7. **SBC % of Revenue**: If >7% or changed >200bp — flag dilution impact on FCF.
+8. **Effective Tax Rate**: If <10%, >35%, or volatile — investigate (tax reform? geographic shift? credits?)
+9. **Diluted Shares**: If changed >5% over 5yr — quantify buyback vs SBC offset. Net diluter or reducer?
+10. **EBITDA Margin**: Does it tell a different story from OM? (D&A trend matters)
+
+### Cross-P&L Checks (MUST include)
+
+- **Operating Leverage**: Compare Revenue CAGR vs EBIT CAGR.
+  - EBIT CAGR > Revenue CAGR = positive leverage (costs growing slower)
+  - EBIT CAGR < Revenue CAGR = negative leverage (costs growing faster)
+  - Quantify: "[X]pp of leverage over [N]yr"
+- **EPS vs NI divergence**: EPS CAGR > NI CAGR = buyback boost. EPS CAGR < NI CAGR = dilution drag. Quantify the gap.
+- **Growth Quality Summary** (1-2 sentences): Is this company growing through pricing power, volume, M&A, or financial engineering (buybacks)?
+
+### Earnings Call Integration (MANDATORY if transcript available)
+
+- Any margin change >200bp MUST reference management's explanation from `earnings_call_summary.json`
+- Revenue growth narrative must cite at least 1 management guidance data point
+- If management guidance contradicts the data trend, FLAG IT:
+  "NOTE: Management guided [X] but data shows [Y] — divergence requires investigation in Step 9."
+
+### Minimum Output Requirements
+
+- At least 5 distinct analytical points (not just restating numbers)
+- At least 2 EC citations (if earnings call data available)
+- Operating Leverage check with quantified pp
+- EPS vs NI divergence check
+- Growth Quality Summary sentence
+- Total: ~300-500 words for this section
+
+---
+
+## ============================================================
+## 5c: MIXED ZONE — PE Derivation (Data from JSON + LLM Interpretation)
+## ============================================================
 
 > **IMPORTANT**: This section follows `executors/pe-valuation-framework.md` SECTION 1-3.
-> All PE percentile calculations, data cleaning, and dual-path validation rules are defined there.
 
-### Identify One-Time Items
+### 5c DATA (from step5_data.json — format only, do not recalculate)
 
-9. **Scan** TTM and last 3 years for one-time items (asset sales, restructuring, goodwill impairment, legal settlements).
-10. **Quantify** each item's impact on net income.
-11. **Check** M&A integration: any acquisition >20% of market cap in last 5 years? Calculate annual intangible amortization impact.
+Read from `pe_channel{}` and `gng_ratio{}` in step5_data.json:
 
-### Calculate PE
-
-12. **Calculate** GAAP EPS = GAAP Net Income (TTM) / Diluted Shares.
-13. **Calculate** GAAP PE = Current Price / GAAP EPS.
-14. **Calculate** Adjusted GAAP EPS (excluding identified one-time items).
-15. **Calculate** Non-GAAP EPS by adding back (tax-adjusted): intangible amortization, SBC, other adjustments.
-16. **Calculate** Non-GAAP PE = Current Price / Non-GAAP EPS.
-17. **Verify**: GAAP PE > Non-GAAP PE (must always hold; if not, rework).
-
-### Historical PE Percentile Channel (per PE Framework SECTION 1.2)
-
-18. **Extract** 10-year TTM GAAP PE from `key_metrics_annual.json`.
-19. **Clean data** — remove from percentile calculation:
-    - Years with GAAP EPS < 0
-    - Years with GAAP EPS YoY change > +/-80% (one-time distortions)
-    - Years with PE > 3 sigma from mean (note but exclude)
-20. **Calculate** percentile anchors from cleaned series:
-    - P10 (extreme low), P25 (bear), P50 (median/base), P75 (bull), P90 (extreme high)
-21. **Determine** current TTM PE percentile position and interpret:
-    - P0-P25: significantly undervalued
-    - P25-P40: below average, safety margin exists
-    - P40-P60: fair value zone
-    - P60-P75: above average, needs growth support
-    - P75-P90: significantly overvalued, needs strong catalyst
-    - P90+: extreme overvaluation
-
-### GAAP / Non-GAAP Conversion Ratio (per PE Framework SECTION 2.2)
-
-22. **Calculate** GAAP EPS / Non-GAAP EPS ratio for each of the past 5 fiscal years.
-23. **Take median** as the "stable conversion ratio".
-24. **Assess trend**: ratio rising (quality improving) vs falling (SBC/amortization growing).
-
-### Current Fair Value Estimate (per PE Framework SECTION 3)
-
-25. **Direction A** — PE to price:
-    - Fair value (base) = P50 GAAP PE x TTM GAAP EPS
-    - Fair value (bull) = P75 GAAP PE x TTM GAAP EPS
-    - Fair value (bear) = P25 GAAP PE x TTM GAAP EPS
-    - Over/under valuation % vs current price
-26. **Direction B** — Price to implied PE:
-    - Implied TTM GAAP PE = Current Price / TTM GAAP EPS
-    - Implied Forward PE = Current Price / (FY+1E Non-GAAP EPS x conversion ratio)
-    - What percentile does this imply?
-27. **PEG validation** (if EPS growth >5%):
-    - PEG = Forward PE / FY+2E EPS YoY growth %
-    - Interpret: <0.8 undervalued / 0.8-1.2 fair / 1.2-1.8 premium / >1.8 expensive / >2.5 requires justification
-    - If growth <5%, use dividend + buyback yield analysis instead
-
-</analysis_steps>
-
-<output_format>
 ```
 ===================================================================
 Step 5c: GAAP/Non-GAAP PE Derivation
 ===================================================================
+Source: step5_data.json
 
-Current Price: $XXX.XX (date: YYYY-MM-DD)
-Diluted Shares: XXX.X M
+Current Price: $XXX.XX (date from _meta.current_price)
+LTM EPS: $X.XX (from _meta.ltm_eps)
+LTM GAAP PE: XX.Xx (from pe_channel.current_ttm_pe)
 
-[GAAP Earnings]
-  GAAP Net Income (TTM):     $XXXX M
-  GAAP EPS (TTM):            $X.XX
-  GAAP PE:                   XX.Xx
-
-[One-Time Items in TTM] (if any)
-  [Item 1]:                  +/- $XXX M
-  [Item 2]:                  +/- $XXX M
-  Total one-time impact:     +/- $XXX M
-
-[Adjusted GAAP Earnings] (excluding one-time items)
-  Adj. GAAP Net Income:      $XXXX M
-  Adj. GAAP EPS:             $X.XX
-  Adj. GAAP PE:              XX.Xx
-
-[Non-GAAP Adjustments] (from company's official reconciliation)
-  + Intangible Amortization (tax-adj):    +$X.XX/share
-  + SBC (tax-adj):                        +$X.XX/share
-  + Other adjustments (tax-adj):          +$X.XX/share
-  Total Non-GAAP add-backs:               +$X.XX/share
-
-[Non-GAAP Earnings]
-  Non-GAAP EPS (TTM):        $X.XX
-  Non-GAAP PE:               XX.Xx
-
-[Sanity Checks]
-  GAAP PE > Non-GAAP PE?                  YES/NO (MUST be YES)
-  Non-GAAP add-backs % of GAAP earnings:  XX% (flag if >50%)
-  Adj. Ratio (Non-GAAP EPS / GAAP EPS):   X.XXx
-
-[Historical PE Percentile Channel] (10yr, cleaned)
-  Data points used: X / 10 (excluded: [list years removed and why])
+[Historical PE Percentile Channel] (from pe_channel)
+  Data points: X total, X after cleaning (excluded: [years])
   P10: XX.Xx | P25: XX.Xx | P50: XX.Xx | P75: XX.Xx | P90: XX.Xx
-  Current TTM GAAP PE: XX.Xx -> Percentile: ~P[XX]
-  Interpretation:  [Undervalued / Fair / Overvalued]
+  Current TTM PE: XX.Xx -> Percentile: ~P[XX]
 
-[GAAP/Non-GAAP Conversion Ratio]
-  FY-4: X.XX | FY-3: X.XX | FY-2: X.XX | FY-1: X.XX | FY0: X.XX
-  Median ratio: X.XX
-  Trend: [Improving / Stable / Deteriorating]
+[GAAP/Non-GAAP Conversion Ratio] (from gng_ratio)
+  [Year-by-year from gng_ratio.history]
+  Median ratio: X.XXx
 
-[Current Fair Value Estimate]
+[Fair Value Estimates] (from pe_channel)
   Direction A (PE -> Price):
     Bear (P25):  $XXX | Base (P50): $XXX | Bull (P75): $XXX
     Current price $XXX -> [X]% [above/below] base fair value
-
-  Direction B (Price -> Implied PE):
-    Implied TTM GAAP PE:  XX.Xx (P[XX] percentile)
-    Implied Forward PE:   XX.Xx
-    Implied growth needed: XX% EPS CAGR to justify
-
-  PEG Validation:
-    Forward PE / FY+2E growth = XX.X / XX% = X.Xx
-    Assessment: [Undervalued / Fair / Premium / Expensive]
 ===================================================================
 ```
 
+### 5c ANALYSIS (LLM MUST WRITE — do not skip)
+
+After formatting the PE data above, write interpretation covering ALL of these:
+
+**1. PE Percentile Interpretation** (2-3 sentences)
+- Where does the current PE sit in the historical range? Is this justified?
+- What growth rate / margin trajectory would justify the current percentile?
+- Has the PE range shifted structurally (e.g., post-COVID re-rating)?
+
+**2. G/NG Ratio Trend** (1-2 sentences)
+- Is the ratio improving (SBC shrinking relative to earnings) or deteriorating?
+- Implication for valuation: which EPS basis should carry more weight?
+
+**3. Valuation Signal** (2-3 sentences)
+- Synthesize: Is the stock fairly valued, overvalued, or undervalued based on historical PE?
+- What assumptions are baked into the current price? (implied growth, implied margin)
+- Key risk: What would cause PE to compress to P25? What would push it to P75?
+
+**4. PEG Validation** (if applicable — EPS growth >5%)
+- Forward PE / FY+2E EPS growth = PEG
+- Interpret: <0.8 undervalued / 0.8-1.2 fair / 1.2-1.8 premium / >1.8 expensive / >2.5 justify
+
+### Minimum Output for 5c Analysis
+- At least 8 sentences of interpretation (not restating numbers)
+- Must state 10yr UST rate context for PE valuation
+- Must conclude with a directional signal: [Undervalued / Fair / Stretched / Overvalued]
+
+---
+
+## TOKEN-LEVEL FORMAT LOCK
+
+BEFORE generating any output, confirm internally:
+
+```
+LOCK-5-1: IS table uses data from step5_data.json (not recalculated from raw JSON)?     [Y/N]
+LOCK-5-2: Last column = LTM with correct end date?                                       [Y/N]
+LOCK-5-3: CAGR table from step5_data.json cagr_table (not manually computed)?             [Y/N]
+LOCK-5-4: PE channel from step5_data.json pe_channel (not manually computed)?              [Y/N]
+LOCK-5-5: GAAP PE > Non-GAAP PE verified?                                                 [Y/N]
+--- ANALYSIS CHECKS (NEW — these are the ones that matter) ---
+LOCK-5-A1: 5b Trend Analysis has >= 5 distinct analytical points?                         [Y/N]
+LOCK-5-A2: 5b includes Operating Leverage check with quantified pp?                       [Y/N]
+LOCK-5-A3: 5b includes EPS vs NI divergence check?                                        [Y/N]
+LOCK-5-A4: 5b includes Growth Quality Summary sentence?                                   [Y/N]
+LOCK-5-A5: 5b has >= 2 EC citations (if earnings call data available)?                    [Y/N]
+LOCK-5-A6: 5c PE interpretation has >= 8 sentences (not restating numbers)?               [Y/N]
+LOCK-5-A7: 5c states 10yr UST rate for PE context?                                        [Y/N]
+LOCK-5-A8: 5c ends with directional signal (Undervalued/Fair/Stretched/Overvalued)?       [Y/N]
+```
+
+ALL must = YES before output. If any LOCK-5-A* = NO, **stop and write the missing analysis**.
+Data LOCKs (5-1 to 5-5) failing = data issue, investigate.
+Analysis LOCKs (5-A1 to 5-A8) failing = you skipped your job, go back and write it.
+
+---
+
 ## HANDOFF_STEP5
+
+After completing all sections, save this JSON to `cache/{TICKER}/handoff_step5.json`:
 
 ```json
 {
-  "ticker": "{TICKER}",
+  "_meta": {
+    "ticker": "{TICKER}",
+    "step": "step5",
+    "generated": "YYYY-MM-DDTHH:MM:SS",
+    "data_as_of": "LTM ending YYYY-MM-DD",
+    "executor_version": "v10.1"
+  },
   "revenue_ttm_B": 0.0,
   "revenue_cagr_10yr": 0.0,
   "revenue_cagr_5yr": 0.0,
@@ -263,8 +307,10 @@ Diluted Shares: XXX.X M
   "pe_p75": 0.0,
   "pe_p90": 0.0,
   "growth_momentum": "ACCELERATING/DECELERATING/STABLE",
-  "key_is_strength": "[single sentence]",
-  "key_is_risk": "[single sentence]"
+  "operating_leverage_direction": "POSITIVE/NEGATIVE/NEUTRAL",
+  "key_is_strength": "[single sentence — from 5b analysis]",
+  "key_is_risk": "[single sentence — from 5b analysis]",
+  "valuation_signal_5c": "UNDERVALUED/FAIR/STRETCHED/OVERVALUED"
 }
 ```
 
@@ -276,4 +322,3 @@ Diluted Shares: XXX.X M
   Step 13-16 (Valuation — PE percentile channel, EPS baseline)
 
 **Next Step**: Step 6 (Balance Sheet Analysis).
-</output_format>

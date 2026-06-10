@@ -7,11 +7,12 @@
 
 ## EXECUTION CONTRACT
 
-DATA INPUTS THIS CALL (HARD LIMIT — 2 FILES + 2 JSON BLOCKS):
+DATA INPUTS THIS CALL (HARD LIMIT — 3 FILES + 2 JSON BLOCKS):
   1. cache/{TICKER}/financial_growth.json
   2. cache/{TICKER}/grades_consensus.json
-  3. HANDOFF_JSON from Micro-A (paste inline)
-  4. HANDOFF_JSON_B from Micro-B (paste inline)
+  3. cache/{TICKER}/earnings_call_summary.json (if available)
+  4. HANDOFF_JSON from Micro-A (paste inline)
+  5. HANDOFF_JSON_B from Micro-B (paste inline)
 
 FORBIDDEN INPUTS THIS CALL:
   - profile.json               → Consumed by Micro-A
@@ -39,6 +40,10 @@ BEFORE generating any output, confirm internally:
            without an exact metric attached? → REJECTED. Replace with data.
   LOCK-C5: Is the Peer Comparison citing a specific named competitor with a specific metric? → Required.
   LOCK-C6: Am I writing more than 3 Pros or 3 Cons? → STOP. Exactly 3 each.
+  LOCK-C7: Does each Pro/Con have a Source tag? → Required.
+           Valid sources: [EC] = Earnings Call, [FS] = Financial Statement, [NEWS] = News, [ANALYST] = Analyst.
+           At least 2 of 6 items (Pros+Cons combined) must cite [EC] source with quarter + speaker.
+           Example: "[EC Q2'26 CFO] guided Services revenue growth 14-16% for FY2026"
 
 ---
 
@@ -49,8 +54,10 @@ BEFORE generating any output, confirm internally:
 LINK 1 — CORE EVIDENCE:
   State the specific data trend or event.
   Source must be traceable to: financial_growth.json OR grades_consensus.json
-  OR HANDOFF_JSON_A OR HANDOFF_JSON_B.
+  OR earnings_call_summary.json OR HANDOFF_JSON_A OR HANDOFF_JSON_B.
   Format: "[Metric name]: [Value] ([Trend: improving/stable/declining] over [N] years)"
+  Source tag: [EC Q#'YY Speaker] / [FS field_name] / [ANALYST grades_consensus] / [HANDOFF]
+  MANDATORY: At least 2 of 6 items must use [EC] source (earnings call transcript evidence).
 
 LINK 2 — PEER COMPARISON:
   Name one specific competitor (from moat_benchmark.json passed via HANDOFF_JSON_B

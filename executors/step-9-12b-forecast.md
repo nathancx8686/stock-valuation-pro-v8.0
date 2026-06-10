@@ -21,6 +21,17 @@ DATA INPUTS THIS CALL:
   6. cache/{TICKER}/income_statement_annual.json → ONLY: last 5yr D&A, R&D, SGA for trend
   7. cache/{TICKER}/cash_flow_annual.json    → ONLY: last 5yr CapEx, SBC, OCF for ratio anchoring
   8. cache/{TICKER}/key_metrics_annual.json   → ONLY: last 5yr diluted shares for trend
+  9. cache/{TICKER}/earnings_call_summary.json → Management guidance for parameter justification
+
+EARNINGS CALL INTEGRATION (MANDATORY for Parameter Sheet justifications):
+  Every revenue_growth_rate justification MUST cite at least one of:
+    - Management guidance number from `guidance_sentences` (e.g., "CFO guided 8-10% revenue growth")
+    - Segment growth data from `key_numbers` (e.g., "Services revenue $26.3B, +14% YoY")
+    - Q&A topic context from `qa_topics` (e.g., "analyst questioned China softness, CEO confirmed recovery")
+  Format: "[EC Q#'YY Speaker]: [paraphrased with specific number]"
+  FY+1E/+2E: Must cite management guidance or analyst consensus (earnings call preferred)
+  FY+3E-FY+5E: May cite longer-term strategic guidance (e.g., "targeting $100B Services by 2028")
+  If NO earnings call data available: use analyst consensus only, note "EC data unavailable" in justification.
 
 FORBIDDEN:
   - Linear constant growth (flat X% for 5 years)
@@ -53,8 +64,10 @@ BEFORE generating output, confirm internally:
   LOCK-9-8: EPS = NI / ending_shares (verified, not directly estimated)?
   LOCK-9-9: GAAP/Non-GAAP ratio tracked and compared to historical median?
   LOCK-9-10: FY+3E-FY+5E tagged with confidence level + bear/bull variant?
+  LOCK-9-11: Does every revenue_growth_rate justification cite an [EC] or [ANALYST] source?
+             → Required. Generic reasons like "growth slows" without a sourced number = REJECTED.
 
-ALL 10 must = YES. If any = NO → fix before proceeding.
+ALL 11 must = YES. If any = NO → fix before proceeding.
 
 ---
 
@@ -142,21 +155,24 @@ PARAMETER SHEET — {TICKER} — Base Case
   analyst_consensus_fy1_eps:  $X.XX     (analyst_estimates.json — reference only)
   analyst_consensus_fy2_eps:  $X.XX     (analyst_estimates.json — reference only)
 
-[LLM JUDGMENTS — 5-year arrays, each with 1-sentence justification]
+[LLM JUDGMENTS — 5-year arrays, each with 1-sentence SOURCED justification]
+  *** ANALYSIS ZONE: These justifications are the LLM's primary value-add ***
+  *** Each must cite [EC], [ANALYST], or [HANDOFF] source — generic reasons REJECTED ***
+  *** Minimum: 15-25 words per justification, not filler ***
 
   revenue_growth_rates: [X%, X%, X%, X%, X%]
-    FY+1: X% — "[reason, e.g., consensus $420B anchored to iPhone cycle + Services 14% growth]"
-    FY+2: X% — "[reason]"
-    FY+3: X% — "[reason for deceleration/acceleration]"
-    FY+4: X% — "[reason]"
-    FY+5: X% — "[reason, must approach terminal state]"
+    FY+1: X% — "[MUST cite: EC guidance OR analyst consensus with number]"
+    FY+2: X% — "[MUST cite: EC guidance OR analyst consensus with number]"
+    FY+3: X% — "[WHY deceleration/acceleration — cite segment driver or market trend]"
+    FY+4: X% — "[cite TAM saturation, competitive pressure, or growth reinvestment]"
+    FY+5: X% — "[must approach terminal — explain why this is the steady-state rate]"
 
   gm_bps_changes: [+X, +X, +X, +X, +X] bps per year
-    FY+1: +Xbps — "[driver, e.g., Services mix shift +80bps, offset by COGS inflation -30bps]"
-    FY+2: +Xbps — "[driver]"
-    FY+3: +Xbps — "[driver]"
-    FY+4: +Xbps — "[driver, approaching ceiling]"
-    FY+5: +Xbps — "[driver, at/near ceiling]"
+    FY+1: +Xbps — "[MUST decompose: product/segment mix +Xbps, input costs +/-Xbps, pricing +/-Xbps]"
+    FY+2: +Xbps — "[decompose drivers]"
+    FY+3: +Xbps — "[decompose drivers]"
+    FY+4: +Xbps — "[note ceiling proximity if applicable]"
+    FY+5: +Xbps — "[at/near ceiling — state industry GM ceiling X%]"
 
   rd_pct_of_rev: [X%, X%, X%, X%, X%]
     Trend: [DECLINING/STABLE/RISING] — "[reason, e.g., scale leverage on $30B+ R&D base]"
@@ -190,13 +206,17 @@ FY+3E to FY+5E: Bear and Bull ONLY modify these variables:
 ```
 BEAR CASE OVERRIDES (FY+3 to FY+5):
   revenue_growth_rates_bear: [X%, X%, X%]
-  Bear driver: "[1 sentence — what goes wrong, e.g., China market -15%, Services growth halves]"
+  Bear driver: "[2-3 sentences — MUST cite a specific risk: EC Q&A analyst concern,
+    competitive threat, regulatory risk, or macro factor. Generic 'growth slows' REJECTED.
+    Must quantify: 'China revenue -$XB (-X%), Services growth halves from X% to X%']"
   gm_bps_bear: [X, X, X]   (optional — only if bear case has margin pressure)
   All other parameters: same as base case (conservative, not catastrophic)
 
 BULL CASE OVERRIDES (FY+3 to FY+5):
   revenue_growth_rates_bull: [X%, X%, X%]
-  Bull driver: "[1 sentence — what goes right, e.g., AI features trigger super-cycle, AR/VR inflection]"
+  Bull driver: "[2-3 sentences — MUST cite a specific catalyst: EC management initiative,
+    new product/market, or structural tailwind. Generic 'growth accelerates' REJECTED.
+    Must quantify: 'AI features drive X% upgrade cycle, adding $XB revenue by FY+5']"
   gm_bps_bull: [X, X, X]   (optional — only if bull case has margin tailwind)
   All other parameters: same as base case (optimistic, not fantasy)
 ```

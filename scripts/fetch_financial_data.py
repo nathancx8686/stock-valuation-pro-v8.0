@@ -58,9 +58,35 @@ class FinancialDataFetcher:
             return json.load(f)
 
     def has_local_data(self, ticker: str) -> bool:
-        """Check if local FMP cache exists for this ticker."""
+        """Check if local FMP cache exists for this ticker.
+        If not cached but fmp_data_dir is configured, auto-imports from FMP package."""
         idx = self._ticker_cache_dir(ticker) / '_index.json'
-        return idx.exists()
+        if idx.exists():
+            return True
+        # Auto-import from FMP data package if configured
+        fmp_dir = self.config.get('fmp_data_dir')
+        if fmp_dir and os.path.isdir(fmp_dir):
+            return self._auto_import_ticker(ticker, fmp_dir)
+        return False
+
+    def _auto_import_ticker(self, ticker: str, fmp_dir: str) -> bool:
+        """Auto-import a ticker from FMP data package into cache."""
+        try:
+            from import_fmp_package import import_ticker, _find_raw_dir
+            raw = _find_raw_dir(fmp_dir)
+            if not raw:
+                return False
+            # Quick check: does this ticker exist in the package?
+            test_file = f"profile_symbol-{ticker.upper()}.json"
+            if not os.path.exists(os.path.join(raw, test_file)):
+                return False
+            result = import_ticker(fmp_dir, ticker.upper(), str(self.cache_dir))
+            if result['copied'] > 0:
+                print(f"Auto-imported {ticker}: {result['copied']} files from FMP package")
+                return True
+        except Exception as e:
+            print(f"Auto-import failed for {ticker}: {e}")
+        return False
 
     def get_index(self, ticker: str) -> Optional[Dict]:
         """Get the cache index for a ticker."""

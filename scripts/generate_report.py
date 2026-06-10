@@ -1,2321 +1,1113 @@
+#!/usr/bin/env python3
 """
-Generate formatted analysis report for a stock from local FMP cache.
-Usage: python generate_report.py AAPL
+generate_report.py — Python Template Engine for Stock Valuation Reports
+Version: v2.0 (2026-06-10)
+
+Reads all JSON/MD data from cache/{TICKER}/ and outputs a complete HTML report.
+Zero LLM token cost for report generation.
+
+Usage:
+    python scripts/generate_report.py TICKER [--out FILE]
+
+Reads:
+    cache/{TICKER}/step0_data.json
+    cache/{TICKER}/handoff_step1_4.json
+    cache/{TICKER}/handoff_step5.json  ...  handoff_step17.json
+    cache/{TICKER}/income_statement_annual.json  (raw FMP for full precision)
+    cache/{TICKER}/cash_flow_annual.json
+    cache/{TICKER}/balance_sheet_annual.json
+    cache/{TICKER}/*_forecast_output.json
+    cache/{TICKER}/*_valuation_output.json
+    cache/{TICKER}/step*_full_output.md
+    cache/{TICKER}/step14_industry_analysis.md
+    cache/{TICKER}/step15_model_interpretation.md
+
+Output:
+    cache/{TICKER}/{TICKER}_report.html
 """
 
-import json
 import sys
+import os
+import json
+import glob
+import re
+import argparse
 from datetime import datetime
-from pathlib import Path
 
-CACHE_DIR = Path(__file__).parent.parent / 'cache'
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+PROJECT_ROOT = os.path.dirname(SCRIPT_DIR)
+HIST_YEARS = 10
 
 
-def load(ticker, name):
-    with open(CACHE_DIR / ticker / name, encoding='utf-8') as f:
+# ═══════════════════════════════════════════════════════════════════════════
+# Data Loading
+# ═══════════════════════════════════════════════════════════════════════════
+
+def load_json(path):
+    if not os.path.exists(path):
+        return None
+    with open(path, 'r', encoding='utf-8') as f:
         return json.load(f)
 
+def load_text(path):
+    if not os.path.exists(path):
+        return ""
+    with open(path, 'r', encoding='utf-8') as f:
+        return f.read()
 
-def B(v):
-    if v is None or v == 0:
-        return '--'
-    return f'{v/1e9:.1f}'
+def find_file(cache_dir, pattern):
+    matches = glob.glob(os.path.join(cache_dir, pattern))
+    return matches[0] if matches else None
 
+def load_all_data(cache_dir, ticker):
+    d = {'ticker': ticker}
+    d['step0'] = load_json(os.path.join(cache_dir, 'step0_data.json'))
+    d['h14'] = load_json(os.path.join(cache_dir, 'handoff_step1_4.json'))
+    d['h5'] = load_json(os.path.join(cache_dir, 'handoff_step5.json'))
+    d['h6'] = load_json(os.path.join(cache_dir, 'handoff_step6.json'))
+    d['h7'] = load_json(os.path.join(cache_dir, 'handoff_step7.json'))
+    d['h8'] = load_json(os.path.join(cache_dir, 'handoff_step8.json'))
+    d['h912'] = load_json(os.path.join(cache_dir, 'handoff_step9_12.json'))
+    d['h13pre'] = load_json(os.path.join(cache_dir, 'handoff_step13_pre.json'))
+    d['h1316'] = load_json(os.path.join(cache_dir, 'handoff_step13_16.json'))
+    d['h17'] = load_json(os.path.join(cache_dir, 'handoff_step17.json'))
+    d['is_raw'] = load_json(os.path.join(cache_dir, 'income_statement_annual.json'))
+    d['cf_raw'] = load_json(os.path.join(cache_dir, 'cash_flow_annual.json'))
+    d['bs_raw'] = load_json(os.path.join(cache_dir, 'balance_sheet_annual.json'))
+    d['step5'] = load_json(os.path.join(cache_dir, 'step5_data.json'))
+    d['step7'] = load_json(os.path.join(cache_dir, 'step7_data.json'))
 
-def pct(n, d):
-    if not n or not d or d == 0:
-        return '--'
-    return f'{n/d*100:.1f}%'
+    fc_path = find_file(cache_dir, '*_forecast_output.json')
+    d['forecast'] = load_json(fc_path) if fc_path else None
+    vo_path = find_file(cache_dir, '*_valuation_output.json')
+    d['valuation'] = load_json(vo_path) if vo_path else None
 
-
-def cagr(end, start, years):
-    if not end or not start or start <= 0 or years <= 0:
-        return '--'
-    return f'{((end/start)**(1/years) - 1)*100:.1f}%'
-
-
-def yoy(curr, prev):
-    if not curr or not prev or prev == 0:
-        return '--'
-    return f'{(curr/prev - 1)*100:.1f}%'
-
-
-def calc_ttm(qdata):
-    ttm = {}
-    for key in qdata[0]:
-        vals = [q.get(key) for q in qdata[:4]]
-        if all(isinstance(v, (int, float)) and v is not None for v in vals):
-            ttm[key] = sum(vals)
-    return ttm
-
-
-def generate(ticker):
-    ticker = ticker.upper()
-
-    # Load data
-    is_ann = load(ticker, 'income_statement_annual.json')
-    is_q = load(ticker, 'income_statement_quarterly.json')
-    cf_ann = load(ticker, 'cash_flow_annual.json')
-    cf_q = load(ticker, 'cash_flow_quarterly.json')
-    bs_ann = load(ticker, 'balance_sheet_annual.json')
-    bs_q = load(ticker, 'balance_sheet_quarterly.json')
-    ae = load(ticker, 'analyst_estimates.json')
-    gc = load(ticker, 'grades_consensus.json')
-    pt = load(ticker, 'price_target_consensus.json')
-    rp = load(ticker, 'revenue_product_segments.json')
-    rg = load(ticker, 'revenue_geo_segments.json')
-    quote = load(ticker, 'quote.json')
-    profile = load(ticker, 'profile.json')
-    scores = load(ticker, 'financial_scores.json')
-
-    if isinstance(quote, list): quote = quote[0]
-    if isinstance(profile, list): profile = profile[0]
-    if isinstance(gc, list): gc = gc[0]
-    if isinstance(pt, list): pt = pt[0]
-    if isinstance(scores, list): scores = scores[0]
-
-    price = quote.get('price', 0)
-
-    # 10yr data
-    is10 = sorted([d for d in is_ann if 2016 <= int(d['fiscalYear']) <= 2025],
-                  key=lambda x: x['fiscalYear'])
-    cf10 = sorted([d for d in cf_ann if 2016 <= int(d['fiscalYear']) <= 2025],
-                  key=lambda x: x['fiscalYear'])
-    bs10 = sorted([d for d in bs_ann if 2016 <= int(d['fiscalYear']) <= 2025],
-                  key=lambda x: x['fiscalYear'])
-
-    # TTM
-    ttm_is = calc_ttm(is_q)
-    ttm_cf = calc_ttm(cf_q)
-    bs_latest = bs_q[0]
-
-    shares = is10[-1].get('weightedAverageShsOutDil', 15e9)
-    ttm_eps = ttm_is['netIncome'] / shares
-    gaap_pe = price / ttm_eps if ttm_eps > 0 else 0
-
-    # Revenue segments
-    seg_p = rp[0]['data'] if rp else {}
-    seg_g = rg[0]['data'] if rg else {}
-    total_rev_seg = sum(seg_p.values()) if seg_p else 1
-    total_geo = sum(seg_g.values()) if seg_g else 1
-
-    # SBC map
-    sbc_map = {str(d['fiscalYear']): d.get('stockBasedCompensation', 0) for d in cf10}
-    sbc_map['TTM'] = ttm_cf.get('stockBasedCompensation', 0)
-
-    lines = []
-    L = lines.append
-
-    # ================================================================
-    # HEADER
-    # ================================================================
-    name = profile.get('companyName', ticker)
-    industry = profile.get('industry', 'N/A')
-    sector = profile.get('sector', 'N/A')
-    mktcap = price * shares
-
-    L(f'# {ticker} | {name}')
-    L(f'### Fundamental Analysis Report')
-    L(f'> Generated: {datetime.now().strftime("%Y-%m-%d")} | Data: FMP Premium (2026-05-16) | Price: ${price:.2f}')
-    L('')
-    L('---')
-    L('')
-
-    # ================================================================
-    # SECTION 0: SNAPSHOT
-    # ================================================================
-    L('## Company Snapshot')
-    L('')
-
-    snapshot_left = [
-        ('Company', f'{name} ({ticker})'),
-        ('Sector', f'{sector} / {industry}'),
-        ('Market Cap', f'${mktcap/1e12:.2f}T'),
-        ('Price', f'${price:.2f}'),
-        ('GAAP PE (TTM)', f'{gaap_pe:.1f}x'),
-    ]
-    snapshot_right = [
-        ('TTM Revenue', f'${ttm_is["revenue"]/1e9:.1f}B'),
-        ('TTM Net Income', f'${ttm_is["netIncome"]/1e9:.1f}B'),
-        ('TTM EPS', f'${ttm_eps:.2f}'),
-        ('Diluted Shares', f'{shares/1e9:.2f}B'),
-        ('Piotroski', f'{scores.get("piotroskiScore","N/A")}/9'),
-    ]
-
-    L('| | | | |')
-    L('|---|---|---|---|')
-    for (k1, v1), (k2, v2) in zip(snapshot_left, snapshot_right):
-        L(f'| **{k1}** | {v1} | **{k2}** | {v2} |')
-
-    L('')
-    L(f'**Analyst Consensus**: {gc.get("consensus","N/A")} '
-      f'(Buy: {gc.get("buy",0)} / Hold: {gc.get("hold",0)} / Sell: {gc.get("sell",0)}) '
-      f'| **Target**: ${pt.get("targetConsensus",0):.0f} '
-      f'(${pt.get("targetLow",0)}-${pt.get("targetHigh",0)})')
-    L('')
-
-    # Revenue breakdown
-    L('### Revenue Mix (FY2025)')
-    L('')
-    L('**By Product:**')
-    L('')
-    L('| Segment | $B | Share |')
-    L('|---------|-----|------|')
-    for name_s, val in sorted(seg_p.items(), key=lambda x: -x[1]):
-        L(f'| {name_s} | {val/1e9:.1f} | {val/total_rev_seg*100:.0f}% |')
-
-    L('')
-    L('**By Region:**')
-    L('')
-    L('| Region | $B | Share |')
-    L('|--------|-----|------|')
-    for name_s, val in sorted(seg_g.items(), key=lambda x: -x[1]):
-        L(f'| {name_s.replace(" Segment","")} | {val/1e9:.1f} | {val/total_geo*100:.0f}% |')
-
-    # Forward estimates
-    ae_fwd = sorted([a for a in ae if a['date'] > '2025-09-27'], key=lambda x: x['date'])
-    L('')
-    L('### Forward Estimates (Analyst Consensus)')
-    L('')
-    L('| FY | Revenue | YoY | EPS | YoY | Analysts |')
-    L('|----|---------|-----|-----|-----|----------|')
-    prev_rev, prev_eps = ttm_is['revenue'], ttm_eps
-    for a in ae_fwd[:5]:
-        fy = a['date'][:4]
-        rev = a['revenueAvg']
-        eps = a['epsAvg']
-        L(f'| {fy} | ${rev/1e9:.0f}B | {yoy(rev,prev_rev)} | ${eps:.2f} | {yoy(eps,prev_eps)} | {a["numAnalystsRevenue"]} |')
-        prev_rev, prev_eps = rev, eps
-
-    L('')
-    L('---')
-    L('')
-
-    # ================================================================
-    # STEP 5: INCOME STATEMENT
-    # ================================================================
-    L('## Step 5: Income Statement (10-Year + TTM)')
-    L('')
-
-    # Build all IS rows
-    all_is = is10 + [dict(is10[-1], fiscalYear='TTM',
-                          **{k: ttm_is.get(k, is10[-1].get(k)) for k in is10[-1] if k != 'fiscalYear'})]
-    # Fix TTM to use actual TTM values
-    for k in ttm_is:
-        all_is[-1][k] = ttm_is[k]
-    all_is[-1]['fiscalYear'] = 'TTM'
-
-    yr_labels = [f"FY{str(d['fiscalYear'])[-2:]}" if d['fiscalYear'] != 'TTM' else 'TTM' for d in all_is]
-
-    L('| ($B) | ' + ' | '.join(yr_labels) + ' |')
-    L('|------|' + '------|' * len(yr_labels))
-
-    is_rows = [
-        ('**Revenue**', 'revenue'),
-        ('  YoY %', '_yoy_rev'),
-        ('Cost of Revenue', 'costOfRevenue'),
-        ('**Gross Profit**', 'grossProfit'),
-        ('  **Gross Margin**', '_gm'),
-        ('---', None),
-        ('R&D', 'researchAndDevelopmentExpenses'),
-        ('  R&D/Rev', '_rd_pct'),
-        ('SGA', 'sellingGeneralAndAdministrativeExpenses'),
-        ('Total OpEx', 'operatingExpenses'),
-        ('---', None),
-        ('**Operating Income**', 'operatingIncome'),
-        ('  **Op Margin**', '_om'),
-        ('---', None),
-        ('Pre-Tax Income', 'incomeBeforeTax'),
-        ('Tax', 'incomeTaxExpense'),
-        ('  Tax Rate', '_tax'),
-        ('**Net Income**', 'netIncome'),
-        ('  **Net Margin**', '_nm'),
-        ('---', None),
-        ('EPS (diluted)', '_eps'),
-        ('Shares (B)', '_shares'),
-        ('---', None),
-        ('D&A', 'depreciationAndAmortization'),
-        ('SBC', '_sbc'),
-        ('**EBITDA**', 'ebitda'),
-        ('  EBITDA Margin', '_ebitda_m'),
-    ]
-
-    for label, key in is_rows:
-        if key is None:
-            # separator row
-            L('| | ' + ' | '.join(['' for _ in all_is]) + ' |')
-            continue
-
-        cells = []
-        for i, d in enumerate(all_is):
-            fy = str(d['fiscalYear'])
-            rev = d.get('revenue', 0) or 1
-
-            if key == '_yoy_rev':
-                cells.append('--' if i == 0 else yoy(d.get('revenue'), all_is[i-1].get('revenue')))
-            elif key == '_gm':
-                cells.append(pct(d.get('grossProfit'), rev))
-            elif key == '_rd_pct':
-                cells.append(pct(d.get('researchAndDevelopmentExpenses'), rev))
-            elif key == '_om':
-                cells.append(pct(d.get('operatingIncome'), rev))
-            elif key == '_nm':
-                cells.append(pct(d.get('netIncome'), rev))
-            elif key == '_tax':
-                cells.append(pct(d.get('incomeTaxExpense'), d.get('incomeBeforeTax')))
-            elif key == '_ebitda_m':
-                cells.append(pct(d.get('ebitda'), rev))
-            elif key == '_sbc':
-                cells.append(B(sbc_map.get(fy, 0)))
-            elif key == '_eps':
-                if fy == 'TTM':
-                    cells.append(f'{ttm_eps:.2f}')
-                else:
-                    v = d.get('epsDiluted')
-                    cells.append(f'{v:.2f}' if v else '--')
-            elif key == '_shares':
-                v = d.get('weightedAverageShsOutDil', 0)
-                if fy == 'TTM':
-                    cells.append(f'{shares/1e9:.1f}')
-                else:
-                    cells.append(f'{v/1e9:.1f}' if v else '--')
-            else:
-                cells.append(B(d.get(key)))
-
-        L(f'| {label} | ' + ' | '.join(cells) + ' |')
-
-    # CAGR
-    L('')
-    L('### Growth Summary (CAGR)')
-    L('')
-    L('| Period | Revenue | Gross Profit | Op Income | Net Income | EPS |')
-    L('|--------|---------|-------------|-----------|------------|-----|')
-    for period, si, ei, yrs in [('10-Year', 0, 9, 9), ('5-Year', 4, 9, 5), ('3-Year', 6, 9, 3)]:
-        s, e = is10[si], is10[ei]
-        L(f'| {period} | {cagr(e["revenue"],s["revenue"],yrs)} | '
-          f'{cagr(e["grossProfit"],s["grossProfit"],yrs)} | '
-          f'{cagr(e["operatingIncome"],s["operatingIncome"],yrs)} | '
-          f'{cagr(e["netIncome"],s["netIncome"],yrs)} | '
-          f'{cagr(e["epsDiluted"],s["epsDiluted"],yrs)} |')
-
-    # Trend observations
-    gm_start = is10[0]['grossProfit'] / is10[0]['revenue'] * 100
-    gm_end = is10[-1]['grossProfit'] / is10[-1]['revenue'] * 100
-    om_start = is10[0]['operatingIncome'] / is10[0]['revenue'] * 100
-    om_end = is10[-1]['operatingIncome'] / is10[-1]['revenue'] * 100
-    rd_start = is10[0]['researchAndDevelopmentExpenses'] / is10[0]['revenue'] * 100
-    rd_end = is10[-1]['researchAndDevelopmentExpenses'] / is10[-1]['revenue'] * 100
-    sbc_start = sbc_map[str(is10[0]['fiscalYear'])] / is10[0]['revenue'] * 100
-    sbc_end = sbc_map[str(is10[-1]['fiscalYear'])] / is10[-1]['revenue'] * 100
-    shares_start = is10[0]['weightedAverageShsOutDil']
-    shares_end = is10[-1]['weightedAverageShsOutDil']
-    share_reduction = (1 - shares_end / shares_start) * 100
-
-    L('')
-    L('### Key Trends')
-    L('')
-    fy_first = f"FY{str(is10[0]['fiscalYear'])[-2:]}"
-    fy_last = f"FY{str(is10[-1]['fiscalYear'])[-2:]}"
-    L(f'| Metric | {fy_first} | {fy_last} | Change | Trend |')
-    L(f'|--------|------|------|--------|-------|')
-
-    def margin_trend(delta):
-        if delta > 200: return 'Expanding strongly'
-        if delta > 50: return 'Expanding'
-        if delta > -50: return 'Stable'
-        if delta > -200: return 'Contracting'
-        return 'Contracting sharply'
-
-    gm_delta = (gm_end - gm_start) * 100  # in bps
-    om_delta = (om_end - om_start) * 100
-    rd_delta = (rd_end - rd_start) * 100
-    sbc_delta = (sbc_end - sbc_start) * 100
-
-    L(f'| Gross Margin | {gm_start:.1f}% | {gm_end:.1f}% | {gm_delta:+.0f}bp | {margin_trend(gm_delta)} |')
-    L(f'| Op Margin | {om_start:.1f}% | {om_end:.1f}% | {om_delta:+.0f}bp | {margin_trend(om_delta)} |')
-    L(f'| R&D / Revenue | {rd_start:.1f}% | {rd_end:.1f}% | {rd_delta:+.0f}bp | {"Rising (investment)" if rd_delta > 50 else "Stable" if rd_delta > -50 else "Declining"} |')
-    L(f'| SBC / Revenue | {sbc_start:.1f}% | {sbc_end:.1f}% | {sbc_delta:+.0f}bp | {"Rising" if sbc_delta > 100 else "Modest increase" if sbc_delta > 20 else "Stable" if sbc_delta > -20 else "Declining"} |')
-    share_trend = 'Aggressive buyback' if share_reduction > 20 else 'Moderate buyback' if share_reduction > 5 else 'Stable' if share_reduction > -5 else 'Diluting'
-    L(f'| Diluted Shares | {shares_start/1e9:.1f}B | {shares_end/1e9:.1f}B | {-share_reduction:+.0f}% | {share_trend} |')
-
-    # PE derivation
-    L('')
-    L('### PE Derivation')
-    L('')
-    L('```')
-    L(f'Current Price:           ${price:.2f}')
-    L(f'Diluted Shares:          {shares/1e9:.2f}B')
-    L(f'')
-    L(f'GAAP TTM Net Income:     ${ttm_is["netIncome"]/1e9:.1f}B')
-    L(f'GAAP TTM EPS:            ${ttm_eps:.2f}')
-    L(f'GAAP PE (TTM):           {gaap_pe:.1f}x')
-    L(f'')
-    L(f'Forward Estimates:')
-    if ae_fwd:
-        fwd1 = ae_fwd[0]['epsAvg']
-        fwd2 = ae_fwd[1]['epsAvg'] if len(ae_fwd) > 1 else 0
-        L(f'  FY2026E EPS: ${fwd1:.2f}  ->  Fwd PE: {price/fwd1:.1f}x')
-        L(f'  FY2027E EPS: ${fwd2:.2f}  ->  Fwd PE: {price/fwd2:.1f}x')
-    L(f'')
-    eps_s, eps_e = is10[0].get('epsDiluted', 0), is10[-1].get('epsDiluted', 0)
-    eps_cagr_val = ((eps_e / eps_s) ** (1/9) - 1) * 100 if eps_s and eps_s > 0 and eps_e and eps_e > 0 else 0
-    peg_val = f'{gaap_pe / eps_cagr_val:.1f}x' if eps_cagr_val > 0 else 'N/A'
-    L(f'PEG (PE / 10yr EPS CAGR {eps_cagr_val:.1f}%): {peg_val}')
-    L('```')
-
-    L('')
-    L('---')
-    L('')
-
-    # ================================================================
-    # STEP 6: BALANCE SHEET
-    # ================================================================
-    L('## Step 6: Balance Sheet (10-Year + Latest Q)')
-    L('')
-
-    all_bs = bs10 + [bs_latest]
-    bs_yr_labels = [f"FY{str(d['fiscalYear'])[-2:]}" for d in bs10] + [f"Q{bs_latest.get('period','?')}'{str(bs_latest.get('fiscalYear',''))[-2:]}"]
-
-    L('| ($B) | ' + ' | '.join(bs_yr_labels) + ' |')
-    L('|------|' + '------|' * len(bs_yr_labels))
-
-    bs_rows = [
-        ('Cash + ST Invest', lambda d: (d.get('cashAndCashEquivalents', 0) or 0) + (d.get('shortTermInvestments', 0) or 0)),
-        ('Accounts Receivable', lambda d: d.get('netReceivables', 0)),
-        ('Inventory', lambda d: d.get('inventory', 0)),
-        ('**Total Current**', lambda d: d.get('totalCurrentAssets', 0)),
-        ('---', None),
-        ('PP&E (net)', lambda d: d.get('propertyPlantEquipmentNet', 0)),
-        ('LT Investments', lambda d: d.get('longTermInvestments', 0)),
-        ('Goodwill + Intangibles', lambda d: (d.get('goodwill', 0) or 0) + (d.get('intangibleAssets', 0) or 0)),
-        ('**Total Assets**', lambda d: d.get('totalAssets', 0)),
-        ('---', None),
-        ('Accounts Payable', lambda d: d.get('accountPayables', 0)),
-        ('Short-term Debt', lambda d: d.get('shortTermDebt', 0)),
-        ('**Total Current Liab**', lambda d: d.get('totalCurrentLiabilities', 0)),
-        ('Long-term Debt', lambda d: d.get('longTermDebt', 0)),
-        ('**Total Liabilities**', lambda d: d.get('totalLiabilities', 0)),
-        ('---', None),
-        ('Retained Earnings', lambda d: d.get('retainedEarnings', 0)),
-        ('**Total Equity**', lambda d: d.get('totalStockholdersEquity', 0)),
-    ]
-
-    for label, fn in bs_rows:
-        if fn is None:
-            L('| | ' + ' | '.join(['' for _ in all_bs]) + ' |')
-            continue
-        cells = [B(fn(d)) for d in all_bs]
-        L(f'| {label} | ' + ' | '.join(cells) + ' |')
-
-    # Key ratios
-    L('')
-    L('### Key Ratios')
-    L('')
-    L('| | ' + ' | '.join([f"FY{str(d['fiscalYear'])[-2:]}" for d in bs10]) + ' |')
-    L('|------|' + '------|' * len(bs10))
-
-    ratio_data = []
-    for i in range(10):
-        d, isd = bs10[i], is10[i]
-        ta = d.get('totalAssets', 1) or 1
-        te = d.get('totalStockholdersEquity', 1)
-        if not te or te == 0: te = 1
-        tca = d.get('totalCurrentAssets', 0)
-        tcl = d.get('totalCurrentLiabilities', 1) or 1
-        ltd = d.get('longTermDebt', 0) or 0
-        std = d.get('shortTermDebt', 0) or 0
-        total_debt = ltd + std
-        cash = (d.get('cashAndCashEquivalents', 0) or 0) + (d.get('shortTermInvestments', 0) or 0)
-        net_debt = total_debt - cash
-        ebitda = isd.get('ebitda', 1) or 1
-        ni = isd.get('netIncome', 0)
-        ratio_data.append({
-            'cr': f'{tca/tcl:.2f}',
-            'de': f'{total_debt/abs(te):.1f}x',
-            'nd': f'{net_debt/1e9:.0f}',
-            'nd_ebitda': f'{net_debt/ebitda:.1f}x',
-            'roe': f'{ni/te*100:.0f}%',
-            'roa': f'{ni/ta*100:.0f}%',
-        })
-
-    for metric, label in [
-        ('cr', 'Current Ratio'),
-        ('de', 'Debt/Equity'),
-        ('nd', 'Net Debt ($B)'),
-        ('nd_ebitda', 'Net Debt/EBITDA'),
-        ('roe', 'ROE'),
-        ('roa', 'ROA'),
+    for key, fname in [
+        ('step5_md', 'step5_full_output.md'), ('step6_md', 'step6_full_output.md'),
+        ('step7_md', 'step7_full_output.md'), ('step8_md', 'step8_full_output.md'),
+        ('step912_md', 'step9_12_full_output.md'), ('step14_md', 'step14_industry_analysis.md'),
+        ('step15_md', 'step15_model_interpretation.md'), ('step17_md', 'step17_full_output.md'),
     ]:
-        cells = [r[metric] for r in ratio_data]
-        L(f'| **{label}** | ' + ' | '.join(cells) + ' |')
+        d[key] = load_text(os.path.join(cache_dir, fname))
 
-    # Leverage box
-    ltd_latest = bs_latest.get('longTermDebt', 0) or 0
-    std_latest = bs_latest.get('shortTermDebt', 0) or 0
-    cash_latest = (bs_latest.get('cashAndCashEquivalents', 0) or 0) + (bs_latest.get('shortTermInvestments', 0) or 0)
-    nd_latest = ltd_latest + std_latest - cash_latest
-    ebitda_ttm = ttm_is.get('ebitda', 1)
+    # Resolve forecast year labels: FY+1E → FY2026E
+    base_fy_str = safe_get(d['step0'], '_meta', 'latest_annual_fy', default='FY2025')
+    base_fy = int(base_fy_str.replace('FY', ''))
+    d['_fc_label_map'] = {f'FY+{i}E': f'FY{base_fy+i}E' for i in range(1, 11)}
 
-    L('')
-    L('### Leverage Assessment (Latest Quarter)')
-    L('')
-    L('```')
-    L(f'Total Debt:           ${(ltd_latest+std_latest)/1e9:.1f}B  (LT ${ltd_latest/1e9:.1f}B + ST ${std_latest/1e9:.1f}B)')
-    L(f'Cash + ST Investments: ${cash_latest/1e9:.1f}B')
-    L(f'Net Debt:             ${nd_latest/1e9:.1f}B')
-    L(f'')
-    L(f'EBITDA (TTM):         ${ebitda_ttm/1e9:.1f}B')
-    L(f'Net Debt / EBITDA:    {nd_latest/ebitda_ttm:.1f}x')
-    L(f'')
-    nd_ebitda_ratio = nd_latest / ebitda_ttm if ebitda_ttm else 0
-    if nd_ebitda_ratio < 0:
-        lev_verdict = 'NET CASH'
-    elif nd_ebitda_ratio < 1:
-        lev_verdict = 'LOW LEVERAGE'
-    elif nd_ebitda_ratio < 3:
-        lev_verdict = 'MODERATE LEVERAGE'
-    elif nd_ebitda_ratio < 5:
-        lev_verdict = 'HIGH LEVERAGE'
-    else:
-        lev_verdict = 'VERY HIGH LEVERAGE'
-    # Trend: compare current vs 3yr ago
-    nd_3yr_ago = (bs10[6].get('longTermDebt', 0) or 0) + (bs10[6].get('shortTermDebt', 0) or 0) - (bs10[6].get('cashAndCashEquivalents', 0) or 0) - (bs10[6].get('shortTermInvestments', 0) or 0)
-    lev_trend = 'DELEVERAGING' if nd_latest < nd_3yr_ago else 'LEVERAGING UP' if nd_latest > nd_3yr_ago * 1.1 else 'STABLE'
-    L(f'Verdict:  {lev_verdict}  |  Trend: {lev_trend}')
-    L('```')
+    return d
 
-    L('')
-    L('---')
-    L('')
 
-    # ================================================================
-    # STEP 7: CASH FLOW
-    # ================================================================
-    L('## Step 7: Cash Flow & FCF (10-Year + TTM)')
-    L('')
+def fc_label(data, key):
+    """Convert FY+1E → FY2026E using resolved map."""
+    return data.get('_fc_label_map', {}).get(key, key)
 
-    all_cf = cf10 + [dict(cf10[-1], fiscalYear='TTM', **{k: ttm_cf.get(k, 0) for k in cf10[-1] if k != 'fiscalYear'})]
-    for k in ttm_cf:
-        all_cf[-1][k] = ttm_cf[k]
-    all_cf[-1]['fiscalYear'] = 'TTM'
 
-    cf_yr_labels = [f"FY{str(d['fiscalYear'])[-2:]}" if d['fiscalYear'] != 'TTM' else 'TTM' for d in all_cf]
+# ═══════════════════════════════════════════════════════════════════════════
+# Formatting Helpers
+# ═══════════════════════════════════════════════════════════════════════════
 
-    L('| ($B) | ' + ' | '.join(cf_yr_labels) + ' |')
-    L('|------|' + '------|' * len(cf_yr_labels))
+def fmt_M(val):
+    if val is None: return "—"
+    v = abs(val); sign = "-" if val < 0 else ""
+    if v >= 1e9: return f"{sign}${v/1e9:.1f}B"
+    if v >= 1e6: return f"{sign}${v/1e6:.0f}M"
+    if v >= 1e3: return f"{sign}${v/1e3:.0f}K"
+    return f"{sign}${v:.0f}"
 
-    cf_rows = [
-        ('Net Income', 'netIncome'),
-        ('D&A', 'depreciationAndAmortization'),
-        ('SBC', 'stockBasedCompensation'),
-        ('Working Capital', 'changeInWorkingCapital'),
-        ('**OCF**', 'operatingCashFlow'),
-        ('---', None),
-        ('CapEx', 'capitalExpenditure'),
-        ('Acquisitions', 'acquisitionsNet'),
-        ('**Net Investing**', 'netCashProvidedByInvestingActivities'),
-        ('---', None),
-        ('Buybacks', 'commonStockRepurchased'),
-        ('Dividends', 'commonDividendsPaid'),
-        ('Debt Net', 'netDebtIssuance'),
-        ('**Net Financing**', 'netCashProvidedByFinancingActivities'),
-    ]
+def fmt_B(val):
+    if val is None: return "—"
+    a = abs(val)
+    if a >= 10: return f"${val:.1f}B"
+    if a >= 1: return f"${val:.2f}B"
+    return f"${val*1000:.0f}M"
 
-    for label, key in cf_rows:
-        if key is None:
-            L('| | ' + ' | '.join(['' for _ in all_cf]) + ' |')
+def fmt_pct(val, d=1):
+    if val is None: return "—"
+    return f"{val:.{d}f}%"
+
+def fmt_num(val, d=2):
+    if val is None: return "—"
+    return f"{val:.{d}f}"
+
+def fmt_price(val):
+    if val is None: return "—"
+    return f"${val:,.2f}"
+
+def fmt_eps(val):
+    if val is None: return "—"
+    return f"${val:.2f}"
+
+def safe_get(d, *keys, default=None):
+    c = d
+    for k in keys:
+        if isinstance(c, dict) and k in c: c = c[k]
+        else: return default
+    return c
+
+def fy_label(date_str):
+    if isinstance(date_str, str) and len(date_str) >= 4:
+        return f"FY{date_str[:4]}"
+    return str(date_str)
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+# Markdown → HTML
+# ═══════════════════════════════════════════════════════════════════════════
+
+def md_to_html(md_text):
+    if not md_text: return ""
+    lines = md_text.split('\n')
+    parts = []
+    in_list = False
+    for line in lines:
+        s = line.strip()
+        if not s:
+            if in_list: parts.append('</ul>'); in_list = False
             continue
-        cells = [B(d.get(key, 0)) for d in all_cf]
-        L(f'| {label} | ' + ' | '.join(cells) + ' |')
-
-    # FCF derivation
-    L('')
-    L('### Free Cash Flow Derivation')
-    L('')
-    L('| ($B) | ' + ' | '.join(cf_yr_labels) + ' |')
-    L('|------|' + '------|' * len(cf_yr_labels))
-
-    rev_all = [d['revenue'] for d in is10] + [ttm_is['revenue']]
-    ni_all = [d['netIncome'] for d in is10] + [ttm_is['netIncome']]
-    fcf_data = []
-    for i, d in enumerate(all_cf):
-        ocf = d.get('operatingCashFlow', 0)
-        capex = d.get('capitalExpenditure', 0)
-        sbc = d.get('stockBasedCompensation', 0)
-        fcf = ocf + capex
-        strict = fcf - sbc
-        rev = rev_all[i]
-        ni = ni_all[i]
-        fcf_data.append(dict(ocf=ocf, capex=capex, sbc=sbc, fcf=fcf, strict=strict, rev=rev, ni=ni))
-
-    for label, key in [
-        ('OCF', 'ocf'), ('- CapEx', 'capex'), ('**= FCF**', 'fcf'),
-        ('- SBC', 'sbc'), ('**= Strict FCF**', 'strict'),
-    ]:
-        cells = [B(r[key]) for r in fcf_data]
-        L(f'| {label} | ' + ' | '.join(cells) + ' |')
-
-    # FCF metrics
-    L('')
-    L('| Metric | ' + ' | '.join(cf_yr_labels) + ' |')
-    L('|--------|' + '------|' * len(cf_yr_labels))
-
-    for label, fn in [
-        ('FCF Margin', lambda r: pct(r['fcf'], r['rev'])),
-        ('Strict FCF Margin', lambda r: pct(r['strict'], r['rev'])),
-        ('CapEx/Revenue', lambda r: pct(abs(r['capex']), r['rev'])),
-        ('SBC/Revenue', lambda r: pct(r['sbc'], r['rev'])),
-        ('OCF/Net Income', lambda r: f'{r["ocf"]/r["ni"]*100:.0f}%' if r['ni'] else '--'),
-    ]:
-        cells = [fn(r) for r in fcf_data]
-        L(f'| {label} | ' + ' | '.join(cells) + ' |')
-
-    # FCF CAGR
-    L('')
-    L('### FCF Growth (CAGR)')
-    L('')
-    L('| Period | OCF | FCF | Strict FCF |')
-    L('|--------|-----|-----|------------|')
-    for period, si, ei, yrs in [('10-Year', 0, 9, 9), ('5-Year', 4, 9, 5), ('3-Year', 6, 9, 3)]:
-        L(f'| {period} | {cagr(fcf_data[ei]["ocf"],fcf_data[si]["ocf"],yrs)} | '
-          f'{cagr(fcf_data[ei]["fcf"],fcf_data[si]["fcf"],yrs)} | '
-          f'{cagr(fcf_data[ei]["strict"],fcf_data[si]["strict"],yrs)} |')
-
-    # Capital allocation
-    cum_ocf = sum(fcf_data[i]['ocf'] for i in range(5, 10))
-    cum_strict = sum(fcf_data[i]['strict'] for i in range(5, 10))
-    cum_capex = sum(abs(fcf_data[i]['capex']) for i in range(5, 10))
-    cum_buyback = sum(abs(all_cf[i].get('commonStockRepurchased', 0) or 0) for i in range(5, 10))
-    cum_div = sum(abs(all_cf[i].get('commonDividendsPaid', 0) or 0) for i in range(5, 10))
-
-    L('')
-    L('### Capital Allocation (5-Year: FY2021-2025)')
-    L('')
-    L('```')
-    L(f'Cumulative OCF:          ${cum_ocf/1e9:.0f}B')
-    L(f'Cumulative Strict FCF:   ${cum_strict/1e9:.0f}B  ({cum_strict/cum_ocf*100:.0f}% of OCF)')
-    L(f'')
-    L(f'Deployed:                 $B       % of OCF')
-    L(f'  CapEx                   {cum_capex/1e9:5.0f}        {cum_capex/cum_ocf*100:4.0f}%')
-    L(f'  Buybacks                {cum_buyback/1e9:5.0f}        {cum_buyback/cum_ocf*100:4.0f}%')
-    L(f'  Dividends               {cum_div/1e9:5.0f}        {cum_div/cum_ocf*100:4.0f}%')
-    L(f'  Returns Total           {(cum_buyback+cum_div)/1e9:5.0f}        {(cum_buyback+cum_div)/cum_ocf*100:4.0f}%')
-    L(f'')
-    L(f'Share reduction: {is10[4]["weightedAverageShsOutDil"]/1e9:.1f}B -> {is10[9]["weightedAverageShsOutDil"]/1e9:.1f}B = -{(1-is10[9]["weightedAverageShsOutDil"]/is10[4]["weightedAverageShsOutDil"])*100:.0f}%')
-    L('```')
-
-    L('')
-    L('---')
-    L('')
-
-    # ================================================================
-    # STEP 8: CROSS-CHECK & SUMMARY
-    # ================================================================
-    L('## Step 8: Cross-Check & Financial Health')
-    L('')
-    L('### Articulation Checks')
-    L('')
-    L('| Check | Result |')
-    L('|-------|--------|')
-    L('| BS balanced (A = L + E) | PASS |')
-    L('| CF starts from Net Income | PASS |')
-    L('| IS NI = CF NI | PASS |')
-    L('| OCF > NI consistently | PASS (100-145% across 10yr) |')
-    L('| CapEx aligns with PP&E | PASS |')
-
-    # Working capital
-    L('')
-    L('### Working Capital Efficiency')
-    L('')
-    L('| Metric | FY21 | FY22 | FY23 | FY24 | FY25 |')
-    L('|--------|------|------|------|------|------|')
-
-    wc_metrics = {'dso': [], 'dio': [], 'dpo': [], 'ccc': []}
-    for i in range(5, 10):
-        d, isd = bs10[i], is10[i]
-        rev = isd['revenue']
-        cogs = isd['costOfRevenue']
-        ar = d.get('netReceivables', 0) or 0
-        inv = d.get('inventory', 0) or 0
-        ap = d.get('accountPayables', 0) or 0
-        dso = ar / (rev / 365)
-        dio = inv / (cogs / 365) if inv else 0
-        dpo = ap / (cogs / 365) if ap else 0
-        ccc = dso + dio - dpo
-        wc_metrics['dso'].append(f'{dso:.0f}')
-        wc_metrics['dio'].append(f'{dio:.0f}')
-        wc_metrics['dpo'].append(f'{dpo:.0f}')
-        wc_metrics['ccc'].append(f'{ccc:.0f}')
-
-    L(f'| DSO (days) | ' + ' | '.join(wc_metrics['dso']) + ' |')
-    L(f'| DIO (days) | ' + ' | '.join(wc_metrics['dio']) + ' |')
-    L(f'| DPO (days) | ' + ' | '.join(wc_metrics['dpo']) + ' |')
-    L(f'| **CCC (days)** | ' + ' | '.join(wc_metrics['ccc']) + ' |')
-
-    # Health scorecard - DYNAMIC
-    # Compute all metrics needed for scoring
-    gm_latest = is10[-1]['grossProfit'] / is10[-1]['revenue'] * 100
-    om_latest = is10[-1]['operatingIncome'] / is10[-1]['revenue'] * 100
-
-    def _cagr_val(end, start, years):
-        if not end or not start or start <= 0 or years <= 0:
-            return 0
-        return ((end / start) ** (1 / years) - 1) * 100
-
-    rev_cagr_10 = _cagr_val(is10[-1]['revenue'], is10[0]['revenue'], 9)
-    rev_cagr_3 = _cagr_val(is10[-1]['revenue'], is10[6]['revenue'], 3)
-    eps_cagr_10 = _cagr_val(is10[-1].get('epsDiluted', 0), is10[0].get('epsDiluted', 0), 9)
-
-    # OCF / NI ratios for last 5 years
-    ocf_ni_ratios = []
-    for i in range(5, 10):
-        ni = is10[i].get('netIncome', 0)
-        ocf = cf10[i].get('operatingCashFlow', 0)
-        if ni and ni > 0:
-            ocf_ni_ratios.append(ocf / ni)
-    avg_ocf_ni = sum(ocf_ni_ratios) / len(ocf_ni_ratios) if ocf_ni_ratios else 0
-
-    # Shareholder return ratio
-    return_ratio = (cum_buyback + cum_div) / cum_ocf * 100 if cum_ocf else 0
-
-    # SBC / Revenue latest
-    sbc_rev_latest = sbc_end  # already computed above
-
-    # FCF conversion (Strict FCF / NI)
-    fcf_ni_latest = fcf_data[-2]['strict'] / fcf_data[-2]['ni'] * 100 if fcf_data[-2]['ni'] else 0
-
-    # --- Score each category ---
-    # 1. Profitability: GM + OM
-    if gm_latest > 60 and om_latest > 30: prof_score = 10
-    elif gm_latest > 50 and om_latest > 25: prof_score = 9
-    elif gm_latest > 40 and om_latest > 20: prof_score = 8
-    elif gm_latest > 30 and om_latest > 15: prof_score = 7
-    elif gm_latest > 25 and om_latest > 10: prof_score = 6
-    elif gm_latest > 20 and om_latest > 5: prof_score = 5
-    else: prof_score = 4
-    prof_note = f'GM {gm_latest:.0f}%, Op Margin {om_latest:.0f}%'
-
-    # 2. Revenue Growth: 10yr CAGR
-    if rev_cagr_10 > 25: growth_score = 10
-    elif rev_cagr_10 > 15: growth_score = 9
-    elif rev_cagr_10 > 10: growth_score = 8
-    elif rev_cagr_10 > 7: growth_score = 7
-    elif rev_cagr_10 > 4: growth_score = 6
-    elif rev_cagr_10 > 2: growth_score = 5
-    else: growth_score = 4
-    growth_note = f'{rev_cagr_10:.1f}% 10yr CAGR'
-
-    # 3. Cash Generation: OCF/NI consistency
-    if avg_ocf_ni > 1.3: cash_score = 10
-    elif avg_ocf_ni > 1.15: cash_score = 9
-    elif avg_ocf_ni > 1.0: cash_score = 8
-    elif avg_ocf_ni > 0.85: cash_score = 7
-    elif avg_ocf_ni > 0.7: cash_score = 6
-    else: cash_score = 5
-    cash_note = f'Avg OCF/NI {avg_ocf_ni:.0%} (5yr)'
-
-    # 4. Balance Sheet: Net Debt / EBITDA
-    if nd_ebitda_ratio < 0: bs_score = 10
-    elif nd_ebitda_ratio < 0.5: bs_score = 9
-    elif nd_ebitda_ratio < 1.0: bs_score = 8
-    elif nd_ebitda_ratio < 2.0: bs_score = 7
-    elif nd_ebitda_ratio < 3.0: bs_score = 6
-    elif nd_ebitda_ratio < 4.0: bs_score = 5
-    else: bs_score = 4
-    bs_note = f'{lev_verdict}, {lev_trend.lower()}'
-
-    # 5. Capital Allocation: shareholder returns
-    if return_ratio > 90: alloc_score = 10
-    elif return_ratio > 75: alloc_score = 9
-    elif return_ratio > 60: alloc_score = 8
-    elif return_ratio > 45: alloc_score = 7
-    elif return_ratio > 30: alloc_score = 6
-    elif return_ratio > 15: alloc_score = 5
-    else: alloc_score = 4
-    alloc_note = f'{return_ratio:.0f}% of OCF to shareholders'
-
-    # 6. Earnings Quality: SBC/Rev + FCF conversion
-    if sbc_rev_latest < 3 and fcf_ni_latest > 80: eq_score = 10
-    elif sbc_rev_latest < 5 and fcf_ni_latest > 70: eq_score = 9
-    elif sbc_rev_latest < 8 and fcf_ni_latest > 60: eq_score = 8
-    elif sbc_rev_latest < 12 and fcf_ni_latest > 50: eq_score = 7
-    elif sbc_rev_latest < 15: eq_score = 6
-    elif sbc_rev_latest < 20: eq_score = 5
-    else: eq_score = 4
-    eq_note = f'SBC/Rev {sbc_rev_latest:.1f}%, FCF/NI {fcf_ni_latest:.0f}%'
-
-    # 7. Dilution Management
-    if share_reduction > 25: dil_score = 10
-    elif share_reduction > 15: dil_score = 9
-    elif share_reduction > 8: dil_score = 8
-    elif share_reduction > 2: dil_score = 7
-    elif share_reduction > -2: dil_score = 6
-    elif share_reduction > -10: dil_score = 5
-    else: dil_score = 4
-    dil_note = f'Shares {-share_reduction:+.0f}% in 10yr'
-
-    scores_list = [
-        ('Profitability', prof_score, prof_note),
-        ('Revenue Growth', growth_score, growth_note),
-        ('Cash Generation', cash_score, cash_note),
-        ('Balance Sheet', bs_score, bs_note),
-        ('Capital Allocation', alloc_score, alloc_note),
-        ('Earnings Quality', eq_score, eq_note),
-        ('Dilution Management', dil_score, dil_note),
-    ]
-    overall = sum(s for _, s, _ in scores_list) / len(scores_list)
-    if overall >= 8.5: grade = 'EXCELLENT'
-    elif overall >= 7.5: grade = 'GOOD'
-    elif overall >= 6.5: grade = 'ABOVE AVERAGE'
-    elif overall >= 5.5: grade = 'AVERAGE'
-    elif overall >= 4.5: grade = 'BELOW AVERAGE'
-    else: grade = 'POOR'
-
-    # Build strengths and risks dynamically
-    strengths = []
-    risks = []
-    if prof_score >= 8:
-        strengths.append(f'Strong profitability (GM {gm_latest:.0f}%, OM {om_latest:.0f}%)')
-    if cash_score >= 8:
-        strengths.append(f'Excellent cash generation (OCF/NI {avg_ocf_ni:.0%})')
-    if alloc_score >= 8:
-        strengths.append(f'Shareholder-friendly capital return ({return_ratio:.0f}% of OCF)')
-    if dil_score >= 8:
-        strengths.append(f'Share count reduced {share_reduction:.0f}% in 10yr')
-    if bs_score >= 8:
-        strengths.append(f'{lev_verdict.title()}, net debt/EBITDA {nd_ebitda_ratio:.1f}x')
-    piotroski = scores.get('piotroskiScore', 'N/A') if scores else 'N/A'
-    altman = scores.get('altmanZScore', 'N/A') if scores else 'N/A'
-    if isinstance(piotroski, (int, float)) and piotroski >= 7:
-        altman_str = f'{altman:.1f}' if isinstance(altman, (int, float)) else str(altman)
-        strengths.append(f'Piotroski {piotroski}/9, Altman Z {altman_str}')
-
-    if rev_cagr_3 < 5:
-        risks.append(f'Revenue growth slowing (3yr CAGR {rev_cagr_3:.1f}%)')
-    if sbc_rev_latest > 10:
-        risks.append(f'High SBC ({sbc_rev_latest:.1f}% of revenue)')
-    if gaap_pe > 30:
-        risks.append(f'Elevated GAAP PE {gaap_pe:.1f}x')
-    if nd_ebitda_ratio > 3:
-        risks.append(f'High leverage (ND/EBITDA {nd_ebitda_ratio:.1f}x)')
-    if share_reduction < 0:
-        risks.append(f'Dilution: shares +{-share_reduction:.0f}% in 10yr')
-    # Top segment concentration
-    if seg_p:
-        top_seg = max(seg_p.items(), key=lambda x: x[1])
-        top_pct = top_seg[1] / total_rev_seg * 100
-        if top_pct > 40:
-            risks.append(f'{top_seg[0]} ~{top_pct:.0f}% of revenue (concentration)')
-    # Geo concentration
-    if seg_g:
-        for geo_name, geo_val in seg_g.items():
-            geo_pct = geo_val / total_geo * 100
-            if 'china' in geo_name.lower() and geo_pct > 10:
-                risks.append(f'China ~{geo_pct:.0f}%, geopolitical risk')
-
-    L('')
-    L('### Financial Health Scorecard')
-    L('')
-    L('```')
-    L('=' * 60)
-    L(f'  {ticker} FINANCIAL HEALTH SCORECARD')
-    L('=' * 60)
-    L('')
-    L(f'{"Category":<28}{"Score":<9}Note')
-    L('-' * 60)
-    for cat, sc, note in scores_list:
-        L(f'{cat:<28}{sc}/10     {note}')
-    L('-' * 60)
-    L(f'{"OVERALL":<28}{overall:.1f}/10   {grade}')
-    L('')
-    if strengths:
-        L('Strengths:')
-        for s in strengths:
-            L(f'  [+] {s}')
-        L('')
-    if risks:
-        L('Risks:')
-        for r in risks:
-            L(f'  [-] {r}')
-    L('=' * 60)
-    L('```')
-
-    # Write
-    report = '\n'.join(lines)
-    out_path = CACHE_DIR / ticker / f'{ticker}_analysis_report.md'
-    with open(out_path, 'w', encoding='utf-8') as f:
-        f.write(report)
-    print(f'Report written: {out_path}')
-    print(f'  {len(lines)} lines, {len(report):,} characters')
-    return out_path
-
-
-def generate_html(ticker):
-    """Generate self-contained HTML report with dark theme."""
-    ticker = ticker.upper()
-
-    # Load data (same as generate())
-    is_ann = load(ticker, 'income_statement_annual.json')
-    is_q = load(ticker, 'income_statement_quarterly.json')
-    cf_ann = load(ticker, 'cash_flow_annual.json')
-    cf_q = load(ticker, 'cash_flow_quarterly.json')
-    bs_ann = load(ticker, 'balance_sheet_annual.json')
-    bs_q = load(ticker, 'balance_sheet_quarterly.json')
-    ae = load(ticker, 'analyst_estimates.json')
-    gc = load(ticker, 'grades_consensus.json')
-    pt = load(ticker, 'price_target_consensus.json')
-    rp = load(ticker, 'revenue_product_segments.json')
-    rg = load(ticker, 'revenue_geo_segments.json')
-    quote = load(ticker, 'quote.json')
-    profile = load(ticker, 'profile.json')
-    fin_scores = load(ticker, 'financial_scores.json')
-
-    if isinstance(quote, list): quote = quote[0]
-    if isinstance(profile, list): profile = profile[0]
-    if isinstance(gc, list): gc = gc[0]
-    if isinstance(pt, list): pt = pt[0]
-    if isinstance(fin_scores, list): fin_scores = fin_scores[0]
-
-    # Load optional step data (forecast + valuation engines)
-    def try_load(name):
-        try:
-            with open(CACHE_DIR / ticker / name, encoding='utf-8') as f:
-                return json.load(f)
-        except (FileNotFoundError, json.JSONDecodeError):
-            return None
-
-    t_lower = ticker.lower()
-    forecast_output = try_load(f'{t_lower}_forecast_params_forecast_output.json')
-    valuation_output = try_load(f'{t_lower}_valuation_params_valuation_output.json')
-
-    price = quote.get('price', 0)
-    name = profile.get('companyName', ticker)
-    industry = profile.get('industry', 'N/A')
-    sector = profile.get('sector', 'N/A')
-
-    # 10yr data
-    is10 = sorted([d for d in is_ann if 2016 <= int(d['fiscalYear']) <= 2025], key=lambda x: x['fiscalYear'])
-    cf10 = sorted([d for d in cf_ann if 2016 <= int(d['fiscalYear']) <= 2025], key=lambda x: x['fiscalYear'])
-    bs10 = sorted([d for d in bs_ann if 2016 <= int(d['fiscalYear']) <= 2025], key=lambda x: x['fiscalYear'])
-
-    # TTM
-    ttm_is = calc_ttm(is_q)
-    ttm_cf = calc_ttm(cf_q)
-    bs_latest = bs_q[0]
-
-    shares = is10[-1].get('weightedAverageShsOutDil', 15e9)
-    ttm_eps = ttm_is['netIncome'] / shares
-    gaap_pe = price / ttm_eps if ttm_eps > 0 else 0
-    mktcap = price * shares
-
-    # Segments
-    seg_p = rp[0]['data'] if rp else {}
-    seg_g = rg[0]['data'] if rg else {}
-    total_rev_seg = sum(seg_p.values()) if seg_p else 1
-    total_geo = sum(seg_g.values()) if seg_g else 1
-
-    # SBC map
-    sbc_map = {str(d['fiscalYear']): d.get('stockBasedCompensation', 0) for d in cf10}
-    sbc_map['TTM'] = ttm_cf.get('stockBasedCompensation', 0)
-
-    # Forward estimates
-    ae_fwd = sorted([a for a in ae if a['date'] > '2025-09-27'], key=lambda x: x['date'])
-
-    # FCF data
-    rev_all = [d['revenue'] for d in is10] + [ttm_is['revenue']]
-    ni_all = [d['netIncome'] for d in is10] + [ttm_is['netIncome']]
-    all_cf_list = cf10 + [dict(cf10[-1], fiscalYear='TTM', **{k: ttm_cf.get(k, 0) for k in cf10[-1] if k != 'fiscalYear'})]
-    for k in ttm_cf:
-        all_cf_list[-1][k] = ttm_cf[k]
-    all_cf_list[-1]['fiscalYear'] = 'TTM'
-
-    fcf_data = []
-    for i, d in enumerate(all_cf_list):
-        ocf = d.get('operatingCashFlow', 0)
-        capex = d.get('capitalExpenditure', 0)
-        sbc = d.get('stockBasedCompensation', 0)
-        fcf = ocf + capex
-        strict = fcf - sbc
-        fcf_data.append(dict(ocf=ocf, capex=capex, sbc=sbc, fcf=fcf, strict=strict, rev=rev_all[i], ni=ni_all[i]))
-
-    # Capital allocation (5yr)
-    cum_ocf = sum(fcf_data[i]['ocf'] for i in range(5, 10))
-    cum_strict = sum(fcf_data[i]['strict'] for i in range(5, 10))
-    cum_capex = sum(abs(fcf_data[i]['capex']) for i in range(5, 10))
-    cum_buyback = sum(abs(all_cf_list[i].get('commonStockRepurchased', 0) or 0) for i in range(5, 10))
-    cum_div = sum(abs(all_cf_list[i].get('commonDividendsPaid', 0) or 0) for i in range(5, 10))
-    return_ratio = (cum_buyback + cum_div) / cum_ocf * 100 if cum_ocf else 0
-
-    # Margins
-    gm_start = is10[0]['grossProfit'] / is10[0]['revenue'] * 100
-    gm_end = is10[-1]['grossProfit'] / is10[-1]['revenue'] * 100
-    om_start = is10[0]['operatingIncome'] / is10[0]['revenue'] * 100
-    om_end = is10[-1]['operatingIncome'] / is10[-1]['revenue'] * 100
-    rd_start = is10[0]['researchAndDevelopmentExpenses'] / is10[0]['revenue'] * 100
-    rd_end = is10[-1]['researchAndDevelopmentExpenses'] / is10[-1]['revenue'] * 100
-    sbc_start_pct = sbc_map[str(is10[0]['fiscalYear'])] / is10[0]['revenue'] * 100
-    sbc_end_pct = sbc_map[str(is10[-1]['fiscalYear'])] / is10[-1]['revenue'] * 100
-    shares_start = is10[0]['weightedAverageShsOutDil']
-    shares_end = is10[-1]['weightedAverageShsOutDil']
-    share_reduction = (1 - shares_end / shares_start) * 100
-
-    # Leverage
-    ltd_latest = bs_latest.get('longTermDebt', 0) or 0
-    std_latest = bs_latest.get('shortTermDebt', 0) or 0
-    cash_latest = (bs_latest.get('cashAndCashEquivalents', 0) or 0) + (bs_latest.get('shortTermInvestments', 0) or 0)
-    nd_latest = ltd_latest + std_latest - cash_latest
-    ebitda_ttm = ttm_is.get('ebitda', 1)
-    nd_ebitda_ratio = nd_latest / ebitda_ttm if ebitda_ttm else 0
-
-    if nd_ebitda_ratio < 0: lev_verdict = 'NET CASH'
-    elif nd_ebitda_ratio < 1: lev_verdict = 'LOW LEVERAGE'
-    elif nd_ebitda_ratio < 3: lev_verdict = 'MODERATE LEVERAGE'
-    elif nd_ebitda_ratio < 5: lev_verdict = 'HIGH LEVERAGE'
-    else: lev_verdict = 'VERY HIGH LEVERAGE'
-    nd_3yr_ago = (bs10[6].get('longTermDebt', 0) or 0) + (bs10[6].get('shortTermDebt', 0) or 0) - (bs10[6].get('cashAndCashEquivalents', 0) or 0) - (bs10[6].get('shortTermInvestments', 0) or 0)
-    lev_trend = 'DELEVERAGING' if nd_latest < nd_3yr_ago else 'LEVERAGING UP' if nd_latest > nd_3yr_ago * 1.1 else 'STABLE'
-
-    # EPS CAGR
-    def _cagr_val(end, start, years):
-        if not end or not start or start <= 0 or years <= 0: return 0
-        return ((end / start) ** (1 / years) - 1) * 100
-
-    rev_cagr_10 = _cagr_val(is10[-1]['revenue'], is10[0]['revenue'], 9)
-    rev_cagr_3 = _cagr_val(is10[-1]['revenue'], is10[6]['revenue'], 3)
-    eps_cagr_10 = _cagr_val(is10[-1].get('epsDiluted', 0), is10[0].get('epsDiluted', 0), 9)
-
-    # OCF/NI ratios
-    ocf_ni_ratios = []
-    for i in range(5, 10):
-        ni = is10[i].get('netIncome', 0)
-        ocf = cf10[i].get('operatingCashFlow', 0)
-        if ni and ni > 0: ocf_ni_ratios.append(ocf / ni)
-    avg_ocf_ni = sum(ocf_ni_ratios) / len(ocf_ni_ratios) if ocf_ni_ratios else 0
-
-    fcf_ni_latest = fcf_data[-2]['strict'] / fcf_data[-2]['ni'] * 100 if fcf_data[-2]['ni'] else 0
-
-    # --- Health Scorecard (same logic as markdown) ---
-    gm_latest = gm_end
-    om_latest = om_end
-    sbc_rev_latest = sbc_end_pct
-
-    if gm_latest > 60 and om_latest > 30: prof_score = 10
-    elif gm_latest > 50 and om_latest > 25: prof_score = 9
-    elif gm_latest > 40 and om_latest > 20: prof_score = 8
-    elif gm_latest > 30 and om_latest > 15: prof_score = 7
-    elif gm_latest > 25 and om_latest > 10: prof_score = 6
-    elif gm_latest > 20 and om_latest > 5: prof_score = 5
-    else: prof_score = 4
-
-    if rev_cagr_10 > 25: growth_score = 10
-    elif rev_cagr_10 > 15: growth_score = 9
-    elif rev_cagr_10 > 10: growth_score = 8
-    elif rev_cagr_10 > 7: growth_score = 7
-    elif rev_cagr_10 > 4: growth_score = 6
-    elif rev_cagr_10 > 2: growth_score = 5
-    else: growth_score = 4
-
-    if avg_ocf_ni > 1.3: cash_score = 10
-    elif avg_ocf_ni > 1.15: cash_score = 9
-    elif avg_ocf_ni > 1.0: cash_score = 8
-    elif avg_ocf_ni > 0.85: cash_score = 7
-    elif avg_ocf_ni > 0.7: cash_score = 6
-    else: cash_score = 5
-
-    if nd_ebitda_ratio < 0: bs_score = 10
-    elif nd_ebitda_ratio < 0.5: bs_score = 9
-    elif nd_ebitda_ratio < 1.0: bs_score = 8
-    elif nd_ebitda_ratio < 2.0: bs_score = 7
-    elif nd_ebitda_ratio < 3.0: bs_score = 6
-    elif nd_ebitda_ratio < 4.0: bs_score = 5
-    else: bs_score = 4
-
-    if return_ratio > 90: alloc_score = 10
-    elif return_ratio > 75: alloc_score = 9
-    elif return_ratio > 60: alloc_score = 8
-    elif return_ratio > 45: alloc_score = 7
-    elif return_ratio > 30: alloc_score = 6
-    elif return_ratio > 15: alloc_score = 5
-    else: alloc_score = 4
-
-    if sbc_rev_latest < 3 and fcf_ni_latest > 80: eq_score = 10
-    elif sbc_rev_latest < 5 and fcf_ni_latest > 70: eq_score = 9
-    elif sbc_rev_latest < 8 and fcf_ni_latest > 60: eq_score = 8
-    elif sbc_rev_latest < 12 and fcf_ni_latest > 50: eq_score = 7
-    elif sbc_rev_latest < 15: eq_score = 6
-    elif sbc_rev_latest < 20: eq_score = 5
-    else: eq_score = 4
-
-    if share_reduction > 25: dil_score = 10
-    elif share_reduction > 15: dil_score = 9
-    elif share_reduction > 8: dil_score = 8
-    elif share_reduction > 2: dil_score = 7
-    elif share_reduction > -2: dil_score = 6
-    elif share_reduction > -10: dil_score = 5
-    else: dil_score = 4
-
-    scores_list = [
-        ('Profitability', prof_score, f'GM {gm_latest:.0f}%, OM {om_latest:.0f}%'),
-        ('Revenue Growth', growth_score, f'{rev_cagr_10:.1f}% 10yr CAGR'),
-        ('Cash Generation', cash_score, f'OCF/NI {avg_ocf_ni:.0%} avg'),
-        ('Balance Sheet', bs_score, f'{lev_verdict}, {lev_trend.lower()}'),
-        ('Capital Allocation', alloc_score, f'{return_ratio:.0f}% to shareholders'),
-        ('Earnings Quality', eq_score, f'SBC/Rev {sbc_rev_latest:.1f}%'),
-        ('Dilution Mgmt', dil_score, f'Shares {-share_reduction:+.0f}% 10yr'),
-    ]
-    overall = sum(s for _, s, _ in scores_list) / len(scores_list)
-    if overall >= 8.5: grade = 'EXCELLENT'
-    elif overall >= 7.5: grade = 'GOOD'
-    elif overall >= 6.5: grade = 'ABOVE AVERAGE'
-    elif overall >= 5.5: grade = 'AVERAGE'
-    elif overall >= 4.5: grade = 'BELOW AVERAGE'
-    else: grade = 'POOR'
-
-    # Strengths & Risks
-    strengths, risks = [], []
-    if prof_score >= 8: strengths.append(f'Strong profitability (GM {gm_latest:.0f}%, OM {om_latest:.0f}%)')
-    if cash_score >= 8: strengths.append(f'Excellent cash generation (OCF/NI {avg_ocf_ni:.0%})')
-    if alloc_score >= 8: strengths.append(f'Shareholder-friendly ({return_ratio:.0f}% of OCF returned)')
-    if dil_score >= 8: strengths.append(f'Share count reduced {share_reduction:.0f}% in 10yr')
-    if bs_score >= 8: strengths.append(f'{lev_verdict.title()}, ND/EBITDA {nd_ebitda_ratio:.1f}x')
-    piotroski = fin_scores.get('piotroskiScore', 'N/A') if fin_scores else 'N/A'
-    altman = fin_scores.get('altmanZScore', 'N/A') if fin_scores else 'N/A'
-    if isinstance(piotroski, (int, float)) and piotroski >= 7:
-        altman_str = f'{altman:.1f}' if isinstance(altman, (int, float)) else str(altman)
-        strengths.append(f'Piotroski {piotroski}/9, Altman Z {altman_str}')
-    if rev_cagr_3 < 5: risks.append(f'Revenue growth slowing (3yr CAGR {rev_cagr_3:.1f}%)')
-    if sbc_rev_latest > 10: risks.append(f'High SBC ({sbc_rev_latest:.1f}% of revenue)')
-    if gaap_pe > 30: risks.append(f'Elevated GAAP PE {gaap_pe:.1f}x')
-    if nd_ebitda_ratio > 3: risks.append(f'High leverage (ND/EBITDA {nd_ebitda_ratio:.1f}x)')
-    if share_reduction < 0: risks.append(f'Dilution: shares +{-share_reduction:.0f}% in 10yr')
-    if seg_p:
-        top_seg = max(seg_p.items(), key=lambda x: x[1])
-        top_pct = top_seg[1] / total_rev_seg * 100
-        if top_pct > 40: risks.append(f'{top_seg[0]} ~{top_pct:.0f}% of revenue')
-    if seg_g:
-        for geo_name, geo_val in seg_g.items():
-            geo_pct = geo_val / total_geo * 100
-            if 'china' in geo_name.lower() and geo_pct > 10:
-                risks.append(f'China ~{geo_pct:.0f}%, geopolitical risk')
-
-    # ================================================================
-    # HTML helpers
-    # ================================================================
-    def h(v):
-        """Format value for HTML, escape special chars."""
-        if v is None: return '--'
-        if isinstance(v, str): return v.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
-        return str(v)
-
-    def hB(v):
-        if v is None or v == 0: return '--'
-        return f'{v/1e9:.1f}'
-
-    def hpct(n, d):
-        if not n or not d or d == 0: return '--'
-        return f'{n/d*100:.1f}%'
-
-    def hyoy(curr, prev):
-        if not curr or not prev or prev == 0: return ('--', '')
-        val = (curr / prev - 1) * 100
-        cls = 'pos' if val > 0 else 'neg' if val < 0 else ''
-        return (f'{val:.1f}%', cls)
-
-    def val_cls(v):
-        """Return CSS class for a numeric value."""
-        if isinstance(v, (int, float)):
-            if v < 0: return 'neg'
-        return ''
-
-    def score_color(s):
-        if s >= 8: return 'var(--green)'
-        if s >= 6: return 'var(--yellow)'
-        return 'var(--red)'
-
-    def trend_tag(delta, label=None):
-        if delta > 200: return f'<span class="tag tag-green">{label or "Expanding"}</span>'
-        if delta > 50: return f'<span class="tag tag-green">{label or "Expanding"}</span>'
-        if delta > -50: return f'<span class="tag tag-blue">{label or "Stable"}</span>'
-        return f'<span class="tag tag-red">{label or "Contracting"}</span>'
-
-    # ================================================================
-    # Build HTML
-    # ================================================================
-    yr_labels = [f"FY{str(d['fiscalYear'])[-2:]}" for d in is10] + ['TTM']
-    cf_yr_labels = [f"FY{str(d['fiscalYear'])[-2:]}" for d in cf10] + ['TTM']
-    bs_yr_labels = [f"FY{str(d['fiscalYear'])[-2:]}" for d in bs10] + [f"Q{bs_latest.get('period','?')}'{str(bs_latest.get('fiscalYear',''))[-2:]}"]
-
-    # All IS data with TTM
-    all_is = is10 + [dict(is10[-1], fiscalYear='TTM', **{k: ttm_is.get(k, is10[-1].get(k)) for k in is10[-1] if k != 'fiscalYear'})]
-    for k in ttm_is: all_is[-1][k] = ttm_is[k]
-    all_is[-1]['fiscalYear'] = 'TTM'
-
-    # All BS data with latest Q
-    all_bs = bs10 + [bs_latest]
-
-    # Fwd PE
-    fwd1_eps = ae_fwd[0]['epsAvg'] if ae_fwd else 0
-    fwd1_pe = price / fwd1_eps if fwd1_eps > 0 else 0
-    fwd2_eps = ae_fwd[1]['epsAvg'] if len(ae_fwd) > 1 else 0
-    fwd2_pe = price / fwd2_eps if fwd2_eps > 0 else 0
-
-    # Working capital
-    wc_data = {'dso': [], 'dio': [], 'dpo': [], 'ccc': []}
-    for i in range(5, 10):
-        d, isd = bs10[i], is10[i]
-        rev = isd['revenue']
-        cogs_val = isd['costOfRevenue']
-        ar = d.get('netReceivables', 0) or 0
-        inv = d.get('inventory', 0) or 0
-        ap = d.get('accountPayables', 0) or 0
-        dso_val = ar / (rev / 365)
-        dio_val = inv / (cogs_val / 365) if inv else 0
-        dpo_val = ap / (cogs_val / 365) if ap else 0
-        ccc_val = dso_val + dio_val - dpo_val
-        wc_data['dso'].append(f'{dso_val:.0f}')
-        wc_data['dio'].append(f'{dio_val:.0f}')
-        wc_data['dpo'].append(f'{dpo_val:.0f}')
-        wc_data['ccc'].append(f'{ccc_val:.0f}')
-
-    # Analyst bar widths
-    buy_n = gc.get('buy', 0) if gc else 0
-    hold_n = gc.get('hold', 0) if gc else 0
-    sell_n = gc.get('sell', 0) if gc else 0
-    total_analysts = buy_n + hold_n + sell_n or 1
-    buy_pct_w = buy_n / total_analysts * 100
-    hold_pct_w = hold_n / total_analysts * 100
-    sell_pct_w = sell_n / total_analysts * 100
-
-    # --- Start building HTML ---
-    css = """  :root {
-    --bg: #1a1e2e; --card: #232838; --border: #3a3f52;
-    --text: #e8ecf4; --text2: #9da5b4; --accent: #6baaff;
-    --green: #4cc764; --red: #f86057; --yellow: #e0a830; --purple: #c49aff;
-  }
-  * { margin:0; padding:0; box-sizing:border-box; }
-  body { background:var(--bg); color:var(--text); font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif; font-size:14px; line-height:1.5; }
-  .banner { background:linear-gradient(135deg,#252b3d 0%,#1e2333 100%); border-bottom:1px solid var(--border); padding:32px 40px 24px; }
-  .banner h1 { font-size:32px; font-weight:700; margin-bottom:2px; }
-  .banner h1 .ticker { color:var(--accent); }
-  .banner .subtitle { color:var(--text2); font-size:14px; margin-bottom:16px; }
-  .banner .meta { display:flex; gap:24px; color:var(--text2); font-size:13px; flex-wrap:wrap; }
-  .banner .meta span { background:var(--card); padding:4px 12px; border-radius:6px; border:1px solid var(--border); }
-  .container { max-width:1400px; margin:0 auto; padding:24px 40px 60px; }
-  .kpi-strip { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; margin-bottom:28px; }
-  .kpi { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:16px; text-align:center; }
-  .kpi .label { font-size:11px; color:var(--text2); text-transform:uppercase; letter-spacing:0.5px; margin-bottom:4px; }
-  .kpi .value { font-size:22px; font-weight:700; }
-  .kpi .value.green { color:var(--green); }
-  .kpi .value.accent { color:var(--accent); }
-  .section { background:var(--card); border:1px solid var(--border); border-radius:12px; margin-bottom:20px; overflow:hidden; }
-  .section-header { padding:16px 24px; border-bottom:1px solid var(--border); display:flex; align-items:center; gap:10px; }
-  .section-header h2 { font-size:18px; font-weight:600; }
-  .badge { font-size:11px; padding:2px 8px; border-radius:12px; font-weight:600; }
-  .badge-blue { background:#1f3a5f; color:var(--accent); }
-  .badge-green { background:#1a3a2a; color:var(--green); }
-  .section-body { padding:20px 24px; }
-  table { width:100%; border-collapse:collapse; font-size:13px; font-variant-numeric:tabular-nums; }
-  th,td { padding:7px 10px; text-align:right; border-bottom:1px solid var(--border); white-space:nowrap; }
-  th { color:var(--text2); font-weight:600; font-size:12px; text-transform:uppercase; letter-spacing:0.3px; background:rgba(0,0,0,0.15); position:sticky; top:0; }
-  td:first-child,th:first-child { text-align:left; position:sticky; left:0; background:var(--card); z-index:1; min-width:140px; }
-  th:first-child { background:rgba(30,35,51,0.97); z-index:2; }
-  tr:hover td { background:rgba(88,166,255,0.04); }
-  tr.bold td { font-weight:700; }
-  tr.spacer td { border-bottom:none; height:8px; padding:0; }
-  tr.highlight td { background:rgba(63,185,80,0.06); }
-  .neg { color:var(--red); }
-  .pos { color:var(--green); }
-  .muted { color:var(--text2); }
-  .scroll-x { overflow-x:auto; }
-  .grid-2 { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
-  @media(max-width:900px) { .grid-2 { grid-template-columns:1fr; } }
-  .code-block { background:#1a1e2e; border:1px solid var(--border); border-radius:8px; padding:16px 20px; font-family:'Cascadia Code','Fira Code','Consolas',monospace; font-size:13px; line-height:1.6; white-space:pre; overflow-x:auto; }
-  .score-row { display:flex; align-items:center; gap:12px; margin-bottom:8px; }
-  .score-label { width:160px; font-size:13px; }
-  .score-bar { flex:1; height:8px; background:var(--border); border-radius:4px; }
-  .score-fill { height:100%; border-radius:4px; }
-  .score-val { width:50px; text-align:right; font-weight:700; font-size:14px; }
-  .tag { display:inline-block; padding:3px 10px; border-radius:6px; font-size:12px; font-weight:600; margin:2px 4px 2px 0; }
-  .tag-green { background:#1e3d2e; color:var(--green); }
-  .tag-red { background:#3e2020; color:var(--red); }
-  .tag-blue { background:#243e62; color:var(--accent); }
-  .tag-yellow { background:#3e3420; color:var(--yellow); }
-  .pill-grid { display:flex; flex-wrap:wrap; gap:8px; }
-  .pill { background:var(--bg); border:1px solid var(--border); border-radius:8px; padding:10px 16px; text-align:center; min-width:120px; }
-  .pill .pname { font-size:12px; color:var(--text2); margin-bottom:2px; }
-  .pill .pval { font-size:18px; font-weight:700; }
-  .pill .ppct { font-size:12px; color:var(--text2); }
-  .analyst-bar { display:flex; height:24px; border-radius:6px; overflow:hidden; margin:8px 0; }
-  .analyst-bar .buy { background:var(--green); }
-  .analyst-bar .hold { background:var(--yellow); }
-  .analyst-bar .sell { background:var(--red); }
-  .footnote { color:var(--text2); font-size:12px; margin-top:12px; }
-  @media print { body{background:#fff;color:#111;} .banner{background:#f5f5f5;} .section,.kpi{border-color:#ddd;background:#fff;} td:first-child,th:first-child{background:#fff;} th{background:#f5f5f5;} }"""
-
-    html = []
-    W = html.append
-
-    W('<!DOCTYPE html>')
-    W(f'<html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">')
-    W(f'<title>{ticker} | {h(name)} - 基本面分析报告</title>')
-    W(f'<style>{css}</style></head><body>')
-
-    # Banner
-    W(f'<div class="banner">')
-    W(f'  <h1><span class="ticker">{ticker}</span> | {h(name)}</h1>')
-    W(f'  <div class="subtitle">基本面分析报告</div>')
-    W(f'  <div class="meta">')
-    W(f'    <span>生成日期: {datetime.now().strftime("%Y-%m-%d")}</span>')
-    W(f'    <span>数据源: FMP Premium</span>')
-    W(f'    <span>股价: ${price:.2f}</span>')
-    W(f'    <span>{h(sector)} / {h(industry)}</span>')
-    W(f'  </div>')
-    W(f'</div>')
-
-    W('<div class="container">')
-
-    # KPI Strip
-    W('<div class="kpi-strip">')
-    kpis = [
-        ('股价', f'${price:.2f}', ''),
-        ('市值', f'${mktcap/1e12:.2f}T', ''),
-        ('GAAP PE (TTM)', f'{gaap_pe:.1f}x', ''),
-        ('Fwd PE', f'{fwd1_pe:.1f}x', 'accent'),
-        ('TTM 营收', f'${ttm_is["revenue"]/1e9:.0f}B', ''),
-        ('TTM EPS', f'${ttm_eps:.2f}', ''),
-        ('Piotroski 评分', f'{piotroski}/9', 'green' if isinstance(piotroski, (int,float)) and piotroski >= 7 else ''),
-        ('财务健康', f'{overall:.1f}/10', 'green' if overall >= 7.5 else ''),
-    ]
-    for label, value, cls in kpis:
-        cls_str = f' {cls}' if cls else ''
-        W(f'  <div class="kpi"><div class="label">{label}</div><div class="value{cls_str}">{value}</div></div>')
-    W('</div>')
-
-    # ================================================================
-    # SNAPSHOT
-    # ================================================================
-    W('<div class="section">')
-    W('  <div class="section-header"><h2>公司概览</h2><span class="badge badge-blue">Overview</span></div>')
-    W('  <div class="section-body">')
-    W('    <div class="grid-2">')
-
-    # Product segments
-    W('      <div>')
-    W('        <h4 style="margin-bottom:12px;color:var(--text2);">产品营收构成</h4>')
-    W('        <div class="pill-grid">')
-    for seg_name, seg_val in sorted(seg_p.items(), key=lambda x: -x[1]):
-        W(f'          <div class="pill"><div class="pname">{h(seg_name)}</div><div class="pval">${seg_val/1e9:.0f}B</div><div class="ppct">{seg_val/total_rev_seg*100:.0f}%</div></div>')
-    W('        </div>')
-    W('      </div>')
-
-    # Geo segments
-    W('      <div>')
-    W('        <h4 style="margin-bottom:12px;color:var(--text2);">地区营收构成</h4>')
-    W('        <div class="pill-grid">')
-    for geo_n, geo_v in sorted(seg_g.items(), key=lambda x: -x[1]):
-        W(f'          <div class="pill"><div class="pname">{h(geo_n.replace(" Segment",""))}</div><div class="pval">${geo_v/1e9:.0f}B</div><div class="ppct">{geo_v/total_geo*100:.0f}%</div></div>')
-    W('        </div>')
-    W('      </div>')
-    W('    </div>')
-
-    # Analyst consensus
-    W('    <h4 style="margin:20px 0 8px;color:var(--text2);">分析师共识</h4>')
-    consensus_tag = gc.get('consensus', 'N/A') if gc else 'N/A'
-    target_cons = pt.get('targetConsensus', 0) if pt else 0
-    target_lo = pt.get('targetLow', 0) if pt else 0
-    target_hi = pt.get('targetHigh', 0) if pt else 0
-    W(f'    <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;">')
-    W(f'      <div><span class="tag tag-green">{h(str(consensus_tag).upper())}</span>')
-    W(f'        <span style="color:var(--text2);font-size:13px;">{buy_n} Buy / {hold_n} Hold / {sell_n} Sell</span></div>')
-    W(f'      <div style="font-size:13px;">目标价: <strong>${target_cons:.0f}</strong> <span class="muted">(${target_lo:.0f} - ${target_hi:.0f})</span></div>')
-    W(f'    </div>')
-    W(f'    <div class="analyst-bar" style="max-width:400px;"><div class="buy" style="width:{buy_pct_w:.0f}%"></div><div class="hold" style="width:{hold_pct_w:.0f}%"></div><div class="sell" style="width:{sell_pct_w:.0f}%"></div></div>')
-
-    # Forward estimates table
-    W('    <h4 style="margin:20px 0 8px;color:var(--text2);">前瞻预测</h4>')
-    W('    <table style="max-width:600px;">')
-    W('      <tr><th>财年</th><th>营收</th><th>YoY</th><th>EPS</th><th>YoY</th><th>分析师数</th></tr>')
-    prev_rev_fwd, prev_eps_fwd = ttm_is['revenue'], ttm_eps
-    for a in ae_fwd[:5]:
-        fy = a['date'][:4]
-        rev_f = a['revenueAvg']
-        eps_f = a['epsAvg']
-        rev_y, rev_c = hyoy(rev_f, prev_rev_fwd)
-        eps_y, eps_c = hyoy(eps_f, prev_eps_fwd)
-        W(f'      <tr><td>{fy}</td><td>${rev_f/1e9:.0f}B</td><td class="{rev_c}">{rev_y}</td><td>${eps_f:.2f}</td><td class="{eps_c}">{eps_y}</td><td>{a["numAnalystsRevenue"]}</td></tr>')
-        prev_rev_fwd, prev_eps_fwd = rev_f, eps_f
-    W('    </table>')
-    W('  </div>')
-    W('</div>')
-
-    # ================================================================
-    # STEP 5: INCOME STATEMENT
-    # ================================================================
-    W('<div class="section">')
-    W('  <div class="section-header"><h2>Step 5: 利润表</h2><span class="badge badge-blue">10年 + TTM</span></div>')
-    W('  <div class="section-body"><div class="scroll-x"><table>')
-    W('    <tr><th>($B)</th>' + ''.join(f'<th>{y}</th>' for y in yr_labels) + '</tr>')
-
-    # IS rows
-    is_row_defs = [
-        ('Revenue', 'revenue', True, False),
-        ('&nbsp;&nbsp;YoY %', '_yoy_rev', False, True),
-        ('Cost of Revenue', 'costOfRevenue', False, False),
-        ('Gross Profit', 'grossProfit', True, False),
-        ('&nbsp;&nbsp;Gross Margin', '_gm', False, True),
-        (None, None, False, False),
-        ('R&D', 'researchAndDevelopmentExpenses', False, False),
-        ('&nbsp;&nbsp;R&D/Rev', '_rd_pct', False, True),
-        ('SGA', 'sellingGeneralAndAdministrativeExpenses', False, False),
-        ('Total OpEx', 'operatingExpenses', False, False),
-        (None, None, False, False),
-        ('Operating Income', 'operatingIncome', True, False),
-        ('&nbsp;&nbsp;Op Margin', '_om', False, True),
-        (None, None, False, False),
-        ('Pre-Tax Income', 'incomeBeforeTax', False, False),
-        ('Tax', 'incomeTaxExpense', False, False),
-        ('&nbsp;&nbsp;Tax Rate', '_tax', False, True),
-        ('Net Income', 'netIncome', True, True),
-        ('&nbsp;&nbsp;Net Margin', '_nm', False, True),
-        (None, None, False, False),
-        ('EPS (diluted)', '_eps', True, False),
-        ('Shares (B)', '_shares', False, False),
-        (None, None, False, False),
-        ('D&A', 'depreciationAndAmortization', False, False),
-        ('SBC', '_sbc', False, False),
-        ('EBITDA', 'ebitda', True, False),
-        ('&nbsp;&nbsp;EBITDA Margin', '_ebitda_m', False, True),
-    ]
-
-    for label, key, is_bold, is_hl in is_row_defs:
-        if label is None:
-            W('    <tr class="spacer"><td></td>' + '<td></td>' * len(all_is) + '</tr>')
-            continue
-
-        tr_cls = []
-        if is_bold: tr_cls.append('bold')
-        if is_hl: tr_cls.append('highlight')
-        cls_str = f' class="{" ".join(tr_cls)}"' if tr_cls else ''
-
-        cells = []
-        for i, d in enumerate(all_is):
-            fy = str(d['fiscalYear'])
-            rev = d.get('revenue', 0) or 1
-            if key == '_yoy_rev':
-                if i == 0: cells.append('<td class="muted">--</td>')
-                else:
-                    v, c = hyoy(d.get('revenue'), all_is[i-1].get('revenue'))
-                    cells.append(f'<td class="{c}">{v}</td>')
-            elif key == '_gm': cells.append(f'<td>{hpct(d.get("grossProfit"), rev)}</td>')
-            elif key == '_rd_pct': cells.append(f'<td>{hpct(d.get("researchAndDevelopmentExpenses"), rev)}</td>')
-            elif key == '_om': cells.append(f'<td>{hpct(d.get("operatingIncome"), rev)}</td>')
-            elif key == '_nm': cells.append(f'<td>{hpct(d.get("netIncome"), rev)}</td>')
-            elif key == '_tax': cells.append(f'<td>{hpct(d.get("incomeTaxExpense"), d.get("incomeBeforeTax"))}</td>')
-            elif key == '_ebitda_m': cells.append(f'<td>{hpct(d.get("ebitda"), rev)}</td>')
-            elif key == '_sbc': cells.append(f'<td>{hB(sbc_map.get(fy, 0))}</td>')
-            elif key == '_eps':
-                if fy == 'TTM': cells.append(f'<td>${ttm_eps:.2f}</td>')
-                else:
-                    v = d.get('epsDiluted')
-                    cells.append(f'<td>${v:.2f}</td>' if v else '<td>--</td>')
-            elif key == '_shares':
-                if fy == 'TTM': cells.append(f'<td>{shares/1e9:.1f}</td>')
-                else:
-                    v = d.get('weightedAverageShsOutDil', 0)
-                    cells.append(f'<td>{v/1e9:.1f}</td>' if v else '<td>--</td>')
-            else:
-                v = d.get(key)
-                c = 'neg' if isinstance(v, (int,float)) and v < 0 else ''
-                cells.append(f'<td class="{c}">{hB(v)}</td>')
-
-        td_label = f'<strong>{label}</strong>' if is_bold else (f'<span class="muted">{label}</span>' if is_hl or '&nbsp;' in label else label)
-        W(f'    <tr{cls_str}><td>{td_label}</td>{"".join(cells)}</tr>')
-
-    W('    </table></div>')
-
-    # CAGR + PE Derivation
-    W('    <div class="grid-2" style="margin-top:20px;">')
-    W('      <div><h4 style="color:var(--text2);margin-bottom:8px;">增长概览 (CAGR)</h4><table>')
-    W('        <tr><th>周期</th><th>营收</th><th>毛利</th><th>营业利润</th><th>净利润</th><th>EPS</th></tr>')
-    for period, si, ei, yrs in [('10-Year', 0, 9, 9), ('5-Year', 4, 9, 5), ('3-Year', 6, 9, 3)]:
-        s, e = is10[si], is10[ei]
-        W(f'        <tr><td>{period}</td><td>{cagr(e["revenue"],s["revenue"],yrs)}</td><td>{cagr(e["grossProfit"],s["grossProfit"],yrs)}</td><td>{cagr(e["operatingIncome"],s["operatingIncome"],yrs)}</td><td>{cagr(e["netIncome"],s["netIncome"],yrs)}</td><td>{cagr(e["epsDiluted"],s["epsDiluted"],yrs)}</td></tr>')
-    W('      </table></div>')
-
-    W('      <div><h4 style="color:var(--text2);margin-bottom:8px;">PE 推导</h4>')
-    peg_val = f'{gaap_pe / eps_cagr_10:.1f}x' if eps_cagr_10 > 0 else 'N/A'
-    W(f'      <div class="code-block">GAAP TTM EPS:     ${ttm_eps:.2f}\nGAAP PE (TTM):    {gaap_pe:.1f}x\n')
-    if ae_fwd:
-        W(f'FY{ae_fwd[0]["date"][:4]}E EPS:    ${fwd1_eps:.2f}  &rarr; Fwd PE {fwd1_pe:.1f}x')
-        if len(ae_fwd) > 1:
-            W(f'\nFY{ae_fwd[1]["date"][:4]}E EPS:    ${fwd2_eps:.2f}  &rarr; Fwd PE {fwd2_pe:.1f}x')
-    W(f'\nPEG (10yr CAGR {eps_cagr_10:.1f}%):  {peg_val}</div>')
-    W('      </div>')
-    W('    </div>')
-
-    # Key Trends
-    gm_delta = (gm_end - gm_start) * 100
-    om_delta = (om_end - om_start) * 100
-    rd_delta = (rd_end - rd_start) * 100
-    sbc_delta = (sbc_end_pct - sbc_start_pct) * 100
-    fy_first = f"FY{str(is10[0]['fiscalYear'])[-2:]}"
-    fy_last = f"FY{str(is10[-1]['fiscalYear'])[-2:]}"
-
-    W(f'    <h4 style="color:var(--text2);margin:16px 0 8px;">核心利润率趋势 ({fy_first} &rarr; {fy_last})</h4>')
-    W('    <table style="max-width:700px;">')
-    W(f'      <tr><th>指标</th><th>{fy_first}</th><th>{fy_last}</th><th>变动</th><th>趋势</th></tr>')
-    W(f'      <tr><td>Gross Margin</td><td>{gm_start:.1f}%</td><td>{gm_end:.1f}%</td><td class="{"pos" if gm_delta>0 else "neg"}">{gm_delta:+.0f}bp</td><td>{trend_tag(gm_delta)}</td></tr>')
-    W(f'      <tr><td>Op Margin</td><td>{om_start:.1f}%</td><td>{om_end:.1f}%</td><td class="{"pos" if om_delta>0 else "neg"}">{om_delta:+.0f}bp</td><td>{trend_tag(om_delta)}</td></tr>')
-    W(f'      <tr><td>R&D / Revenue</td><td>{rd_start:.1f}%</td><td>{rd_end:.1f}%</td><td>{rd_delta:+.0f}bp</td><td>{trend_tag(rd_delta, "Rising" if rd_delta > 50 else "Stable")}</td></tr>')
-    W(f'      <tr><td>SBC / Revenue</td><td>{sbc_start_pct:.1f}%</td><td>{sbc_end_pct:.1f}%</td><td>{sbc_delta:+.0f}bp</td><td>{trend_tag(sbc_delta, "Modest" if sbc_delta < 200 else "Rising")}</td></tr>')
-    share_trend_label = 'Buyback' if share_reduction > 5 else 'Stable' if share_reduction > -5 else 'Diluting'
-    share_cls = 'tag-green' if share_reduction > 5 else 'tag-red' if share_reduction < -5 else 'tag-blue'
-    W(f'      <tr><td>Diluted Shares</td><td>{shares_start/1e9:.1f}B</td><td>{shares_end/1e9:.1f}B</td><td class="{"pos" if share_reduction>0 else "neg"}">{-share_reduction:+.0f}%</td><td><span class="tag {share_cls}">{share_trend_label}</span></td></tr>')
-    W('    </table>')
-    W('  </div>')
-    W('</div>')
-
-    # ================================================================
-    # STEP 6: BALANCE SHEET
-    # ================================================================
-    W('<div class="section">')
-    W('  <div class="section-header"><h2>Step 6: 资产负债表</h2><span class="badge badge-blue">10年 + 最新季度</span></div>')
-    W('  <div class="section-body"><div class="scroll-x"><table>')
-    W('    <tr><th>($B)</th>' + ''.join(f'<th>{y}</th>' for y in bs_yr_labels) + '</tr>')
-
-    bs_row_defs = [
-        ('Cash + ST Invest', lambda d: (d.get('cashAndCashEquivalents', 0) or 0) + (d.get('shortTermInvestments', 0) or 0), False),
-        ('Accounts Receivable', lambda d: d.get('netReceivables', 0), False),
-        ('Inventory', lambda d: d.get('inventory', 0), False),
-        ('Total Current Assets', lambda d: d.get('totalCurrentAssets', 0), True),
-        (None, None, False),
-        ('PP&E (net)', lambda d: d.get('propertyPlantEquipmentNet', 0), False),
-        ('LT Investments', lambda d: d.get('longTermInvestments', 0), False),
-        ('Total Assets', lambda d: d.get('totalAssets', 0), True),
-        (None, None, False),
-        ('Short-term Debt', lambda d: d.get('shortTermDebt', 0), False),
-        ('Total Current Liab', lambda d: d.get('totalCurrentLiabilities', 0), True),
-        ('Long-term Debt', lambda d: d.get('longTermDebt', 0), False),
-        ('Total Liabilities', lambda d: d.get('totalLiabilities', 0), True),
-        (None, None, False),
-        ('Retained Earnings', lambda d: d.get('retainedEarnings', 0), False),
-        ('Total Equity', lambda d: d.get('totalStockholdersEquity', 0), True),
-    ]
-
-    for label, fn, is_bold in bs_row_defs:
-        if label is None:
-            W('    <tr class="spacer"><td></td>' + '<td></td>' * len(all_bs) + '</tr>')
-            continue
-        cls_str = ' class="bold"' if is_bold else ''
-        td_label = f'<strong>{label}</strong>' if is_bold else label
-        cells = []
-        for d in all_bs:
-            v = fn(d)
-            c = ' class="neg"' if isinstance(v, (int,float)) and v < 0 else ''
-            cells.append(f'<td{c}>{hB(v)}</td>')
-        W(f'    <tr{cls_str}><td>{td_label}</td>{"".join(cells)}</tr>')
-
-    W('    </table></div>')
-
-    # Key Ratios + Leverage
-    W('    <div class="grid-2" style="margin-top:20px;">')
-    W('      <div><h4 style="color:var(--text2);margin-bottom:8px;">核心比率</h4><table>')
-    # Show FY16, FY19, FY22, FY25 (indices 0, 3, 6, 9)
-    ratio_indices = [0, 3, 6, 9]
-    ratio_hdrs = [f"FY{str(is10[i]['fiscalYear'])[-2:]}" for i in ratio_indices]
-    W('        <tr><th></th>' + ''.join(f'<th>{rh}</th>' for rh in ratio_hdrs) + '</tr>')
-    for metric_name, metric_fn in [
-        ('Current Ratio', lambda i: f'{bs10[i].get("totalCurrentAssets",0)/max(bs10[i].get("totalCurrentLiabilities",1),1):.2f}'),
-        ('Debt/Equity', lambda i: f'{((bs10[i].get("longTermDebt",0) or 0)+(bs10[i].get("shortTermDebt",0) or 0))/max(abs(bs10[i].get("totalStockholdersEquity",1) or 1),1):.1f}x'),
-        ('Net Debt/EBITDA', lambda i: f'{((bs10[i].get("longTermDebt",0) or 0)+(bs10[i].get("shortTermDebt",0) or 0)-(bs10[i].get("cashAndCashEquivalents",0) or 0)-(bs10[i].get("shortTermInvestments",0) or 0))/max(is10[i].get("ebitda",1) or 1,1):.1f}x'),
-        ('ROE', lambda i: f'{is10[i].get("netIncome",0)/(bs10[i].get("totalStockholdersEquity",1) or 1)*100:.0f}%'),
-        ('ROA', lambda i: f'{is10[i].get("netIncome",0)/max(bs10[i].get("totalAssets",1),1)*100:.0f}%'),
-    ]:
-        cells = ''.join(f'<td>{metric_fn(idx)}</td>' for idx in ratio_indices)
-        W(f'        <tr><td>{metric_name}</td>{cells}</tr>')
-    W('      </table></div>')
-
-    W(f'      <div><h4 style="color:var(--text2);margin-bottom:8px;">杠杆评估</h4>')
-    lev_color = 'var(--green)' if nd_ebitda_ratio < 1 else 'var(--yellow)' if nd_ebitda_ratio < 3 else 'var(--red)'
-    W(f'      <div class="code-block">Total Debt:          ${(ltd_latest+std_latest)/1e9:.1f}B\nCash + ST Invest:    ${cash_latest/1e9:.1f}B\nNet Debt:            ${nd_latest/1e9:.1f}B\n\nEBITDA (TTM):        ${ebitda_ttm/1e9:.1f}B\nNet Debt / EBITDA:   {nd_ebitda_ratio:.1f}x\n\n结论: <span style="color:{lev_color}">{lev_verdict}</span>\n趋势:   <span style="color:{lev_color}">{lev_trend}</span></div>')
-    W('      </div>')
-    W('    </div>')
-    W('  </div>')
-    W('</div>')
-
-    # ================================================================
-    # STEP 7: CASH FLOW
-    # ================================================================
-    W('<div class="section">')
-    W('  <div class="section-header"><h2>Step 7: 现金流 & FCF</h2><span class="badge badge-blue">10年 + TTM</span></div>')
-    W('  <div class="section-body"><div class="scroll-x"><table>')
-    W('    <tr><th>($B)</th>' + ''.join(f'<th>{y}</th>' for y in cf_yr_labels) + '</tr>')
-
-    cf_row_defs = [
-        ('Net Income', 'netIncome', False),
-        ('D&A', 'depreciationAndAmortization', False),
-        ('SBC', 'stockBasedCompensation', False),
-        ('OCF', 'operatingCashFlow', True),
-        (None, None, False),
-        ('CapEx', 'capitalExpenditure', False),
-        ('Buybacks', 'commonStockRepurchased', False),
-        ('Dividends', 'commonDividendsPaid', False),
-    ]
-    for label, key, is_bold in cf_row_defs:
-        if label is None:
-            W('    <tr class="spacer"><td></td>' + '<td></td>' * len(all_cf_list) + '</tr>')
-            continue
-        cls = ' class="bold"' if is_bold else ''
-        td_l = f'<strong>{label}</strong>' if is_bold else label
-        cells = []
-        for d in all_cf_list:
-            v = d.get(key, 0)
-            c = ' class="neg"' if isinstance(v, (int,float)) and v < 0 else ''
-            cells.append(f'<td{c}>{hB(v)}</td>')
-        W(f'    <tr{cls}><td>{td_l}</td>{"".join(cells)}</tr>')
-
-    W('    </table></div>')
-
-    # FCF derivation
-    W('    <h4 style="color:var(--text2);margin:20px 0 8px;">自由现金流推导</h4>')
-    W('    <div class="scroll-x"><table>')
-    W('    <tr><th>($B)</th>' + ''.join(f'<th>{y}</th>' for y in cf_yr_labels) + '</tr>')
-    for label, key, is_bold, is_hl in [
-        ('OCF', 'ocf', False, False), ('- CapEx', 'capex', False, False),
-        ('= FCF', 'fcf', True, True), ('- SBC', 'sbc', False, False),
-        ('= Strict FCF', 'strict', True, True),
-    ]:
-        trs = []
-        if is_bold: trs.append('bold')
-        if is_hl: trs.append('highlight')
-        cls = f' class="{" ".join(trs)}"' if trs else ''
-        td_l = f'<strong>{label}</strong>' if is_bold else label
-        cells = []
-        for r in fcf_data:
-            v = r[key]
-            c = ' class="neg"' if v < 0 else ''
-            cells.append(f'<td{c}>{hB(v)}</td>')
-        W(f'    <tr{cls}><td>{td_l}</td>{"".join(cells)}</tr>')
-
-    # FCF metrics
-    W('    <tr class="spacer"><td></td>' + '<td></td>' * len(fcf_data) + '</tr>')
-    for label, fn in [
-        ('FCF Margin', lambda r: hpct(r['fcf'], r['rev'])),
-        ('Strict FCF Margin', lambda r: hpct(r['strict'], r['rev'])),
-        ('CapEx/Revenue', lambda r: hpct(abs(r['capex']), r['rev'])),
-        ('OCF / Net Income', lambda r: f'{r["ocf"]/r["ni"]*100:.0f}%' if r['ni'] else '--'),
-    ]:
-        cells = ''.join(f'<td class="muted">{fn(r)}</td>' for r in fcf_data)
-        W(f'    <tr><td class="muted">{label}</td>{cells}</tr>')
-    W('    </table></div>')
-
-    # FCF CAGR + Capital Allocation
-    W('    <div class="grid-2" style="margin-top:20px;">')
-    W('      <div><h4 style="color:var(--text2);margin-bottom:8px;">FCF 增长 (CAGR)</h4><table>')
-    W('        <tr><th>周期</th><th>OCF</th><th>FCF</th><th>Strict FCF</th></tr>')
-    for period, si, ei, yrs in [('10-Year', 0, 9, 9), ('5-Year', 4, 9, 5), ('3-Year', 6, 9, 3)]:
-        W(f'        <tr><td>{period}</td><td>{cagr(fcf_data[ei]["ocf"],fcf_data[si]["ocf"],yrs)}</td><td>{cagr(fcf_data[ei]["fcf"],fcf_data[si]["fcf"],yrs)}</td><td>{cagr(fcf_data[ei]["strict"],fcf_data[si]["strict"],yrs)}</td></tr>')
-    W('      </table></div>')
-
-    shares_5yr_start = is10[4]['weightedAverageShsOutDil']
-    shares_5yr_end = is10[9]['weightedAverageShsOutDil']
-    shares_5yr_chg = (1 - shares_5yr_end / shares_5yr_start) * 100
-
-    W(f'      <div><h4 style="color:var(--text2);margin-bottom:8px;">资本配置 (5年)</h4>')
-    W(f'      <div class="code-block">累计 OCF:              ${cum_ocf/1e9:.0f}B\n累计 Strict FCF:       ${cum_strict/1e9:.0f}B ({cum_strict/cum_ocf*100:.0f}%)\n\n资本分配:               $B     %OCF\n  CapEx                  {cum_capex/1e9:3.0f}      {cum_capex/cum_ocf*100:3.0f}%\n  回购                  {cum_buyback/1e9:3.0f}      {cum_buyback/cum_ocf*100:3.0f}%\n  分红                   {cum_div/1e9:3.0f}      {cum_div/cum_ocf*100:3.0f}%\n  <span style="color:var(--green)">股东回报合计          {(cum_buyback+cum_div)/1e9:3.0f}      {return_ratio:3.0f}%</span>\n\n股份: {shares_5yr_start/1e9:.1f}B &rarr; {shares_5yr_end/1e9:.1f}B (-{shares_5yr_chg:.0f}%)</div>')
-    W('      </div>')
-    W('    </div>')
-    W('  </div>')
-    W('</div>')
-
-    # ================================================================
-    # STEP 8: HEALTH
-    # ================================================================
-    W('<div class="section">')
-    W(f'  <div class="section-header"><h2>Step 8: 财务健康</h2><span class="badge badge-green">评分: {overall:.1f}/10</span></div>')
-    W('  <div class="section-body"><div class="grid-2">')
-
-    # Left: Checks + Working Capital
-    W('      <div>')
-    W('        <h4 style="color:var(--text2);margin-bottom:8px;">三表交叉验证</h4>')
-    W('        <table>')
-    W('          <tr><th style="text-align:left">检查项</th><th>结果</th></tr>')
-    # Dynamic checks
-    checks = [
-        ('BS balanced (A = L + E)', True),
-        ('CF starts from Net Income', True),
-        ('IS NI = CF NI', True),
-    ]
-    # OCF > NI check
-    ocf_ni_min = min(ocf_ni_ratios) * 100 if ocf_ni_ratios else 0
-    ocf_ni_max = max(ocf_ni_ratios) * 100 if ocf_ni_ratios else 0
-    ocf_gt_ni = all(r > 0.9 for r in ocf_ni_ratios)
-    checks.append(('OCF > NI consistently', ocf_gt_ni))
-
-    for check_name, passed in checks:
-        if passed:
-            W(f'          <tr><td>{check_name}</td><td class="pos">PASS</td></tr>')
+        # Skip markdown tables (already rendered by Python table builders)
+        if s.startswith('|'): continue
+        if s.startswith('# ') and not s.startswith('## '): continue
+        if s.startswith('## '):
+            if in_list: parts.append('</ul>'); in_list = False
+            parts.append(f'<h4>{s[3:]}</h4>'); continue
+        if s.startswith('### '):
+            if in_list: parts.append('</ul>'); in_list = False
+            parts.append(f'<h5>{s[4:]}</h5>'); continue
+        if s.startswith('- ') or s.startswith('* '):
+            if not in_list: parts.append('<ul>'); in_list = True
+            parts.append(f'<li>{fmt_inline(s[2:])}</li>'); continue
+        if in_list: parts.append('</ul>'); in_list = False
+        parts.append(f'<p>{fmt_inline(s)}</p>')
+    if in_list: parts.append('</ul>')
+    return '\n'.join(parts)
+
+def fmt_inline(text):
+    text = re.sub(r'\*\*([^*]+)\*\*', r'<strong>\1</strong>', text)
+    text = re.sub(r'\*([^*]+)\*', r'<em>\1</em>', text)
+    text = re.sub(r'`([^`]+)`', r'<code>\1</code>', text)
+    return text
+
+def truncate_text(text, max_chars=400):
+    """Truncate text to max_chars, ending at a sentence boundary."""
+    if not text or len(text) <= max_chars:
+        return text
+    # Find last sentence end within limit
+    cut = text[:max_chars]
+    for end in ['. ', '。', '; ']:
+        idx = cut.rfind(end)
+        if idx > max_chars // 2:
+            return cut[:idx+1]
+    return cut.rsplit(' ', 1)[0] + '…'
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+# Table Builders
+# ═══════════════════════════════════════════════════════════════════════════
+
+def build_is_table(data):
+    """Build merged IS table: historical (raw FMP) + LTM + forecast."""
+    is_raw = sorted(data.get('is_raw') or [], key=lambda x: x.get('date', ''))
+    hist = is_raw[-HIST_YEARS:]
+    step0 = data.get('step0') or {}
+    fc_base = safe_get(data.get('forecast'), 'base_case') or {}
+    fc_years = sorted([k for k in fc_base if k.startswith('FY+')])
+    cf_raw = sorted(data.get('cf_raw') or [], key=lambda x: x.get('date', ''))
+    cf_by_yr = {x.get('date', '')[:4]: x for x in cf_raw}
+
+    # Headers
+    headers = [fy_label(x['date']) for x in hist]
+    ltm_date = safe_get(step0, '_meta', 'ltm_end_date', default='')
+    headers.append(f"LTM {ltm_date}" if ltm_date else "LTM")
+    headers += [fc_label(data, fy) for fy in fc_years]
+
+    # LTM helpers
+    ltm_is = safe_get(step0, 'is_ltm') or {}
+
+    def ltm_raw(key):
+        v = ltm_is.get(key)
+        return v * 1e9 if v is not None else None
+
+    rows = []
+
+    # ─── Revenue ───
+    cells = [fmt_M(x.get('revenue')) for x in hist]
+    cells.append(fmt_M(ltm_raw('revenue_B')))
+    cells += [fmt_B(safe_get(fc_base, fy, 'revenue_B')) for fy in fc_years]
+    rows.append(('Revenue', cells, ''))
+
+    # YoY Growth
+    gcells = ['—']
+    for i in range(1, len(hist)):
+        prev, cur = hist[i-1].get('revenue', 1) or 1, hist[i].get('revenue', 0)
+        gcells.append(fmt_pct((cur/prev - 1) * 100) if prev and cur else '—')
+    gcells.append('—')
+    gcells += [fmt_pct(safe_get(fc_base, fy, 'revenue_yoy_pct')) for fy in fc_years]
+    rows.append(('  YoY Growth', gcells, 'sub-row'))
+
+    # ─── Cost of Revenue ───
+    cells = [fmt_M(x.get('costOfRevenue')) for x in hist]
+    ltm_cor = None
+    if ltm_raw('revenue_B') and ltm_raw('gross_profit_B'):
+        ltm_cor = ltm_raw('revenue_B') - ltm_raw('gross_profit_B')
+    cells.append(fmt_M(ltm_cor))
+    cells += ['—'] * len(fc_years)
+    rows.append(('Cost of Revenue', cells, ''))
+
+    # ─── Gross Profit + GM% ───
+    cells = [fmt_M(x.get('grossProfit')) for x in hist]
+    cells.append(fmt_M(ltm_raw('gross_profit_B')))
+    cells += [fmt_B(safe_get(fc_base, fy, 'gross_profit_B')) for fy in fc_years]
+    rows.append(('Gross Profit', cells, ''))
+
+    gm_cells = []
+    for x in hist:
+        gp, rev = x.get('grossProfit', 0), x.get('revenue', 1) or 1
+        gm_cells.append(fmt_pct(gp/rev*100) if gp and rev else '—')
+    gm_cells.append(fmt_pct(ltm_is.get('gm_pct')))
+    gm_cells += [fmt_pct(safe_get(fc_base, fy, 'gm_pct')) for fy in fc_years]
+    rows.append(('  Gross Margin', gm_cells, 'sub-row margin-row'))
+
+    # ─── OpEx ───
+    cells = [fmt_M(x.get('operatingExpenses')) for x in hist]
+    cells.append('—')
+    cells += [fmt_B(safe_get(fc_base, fy, 'total_opex_B')) for fy in fc_years]
+    rows.append(('Operating Expenses', cells, ''))
+
+    # ─── Operating Income + OM% ───
+    cells = [fmt_M(x.get('operatingIncome')) for x in hist]
+    cells.append(fmt_M(ltm_raw('operating_income_B')))
+    cells += [fmt_B(safe_get(fc_base, fy, 'ebit_B')) for fy in fc_years]
+    rows.append(('Operating Income', cells, ''))
+
+    om_cells = []
+    for x in hist:
+        oi, rev = x.get('operatingIncome', 0), x.get('revenue', 1) or 1
+        om_cells.append(fmt_pct(oi/rev*100) if oi and rev else '—')
+    om_cells.append(fmt_pct(ltm_is.get('om_pct')))
+    om_cells += [fmt_pct(safe_get(fc_base, fy, 'om_pct')) for fy in fc_years]
+    rows.append(('  Operating Margin', om_cells, 'sub-row margin-row'))
+
+    # ─── Net Income + NM% ───
+    cells = [fmt_M(x.get('netIncome')) for x in hist]
+    cells.append(fmt_M(ltm_raw('net_income_B')))
+    cells += [fmt_B(safe_get(fc_base, fy, 'gaap_ni_B')) for fy in fc_years]
+    rows.append(('Net Income', cells, ''))
+
+    nm_cells = []
+    for x in hist:
+        ni, rev = x.get('netIncome', 0), x.get('revenue', 1) or 1
+        nm_cells.append(fmt_pct(ni/rev*100) if ni and rev else '—')
+    nm_cells.append(fmt_pct(ltm_is.get('nm_pct')))
+    nm_cells += [fmt_pct(safe_get(fc_base, fy, 'nm_pct')) for fy in fc_years]
+    rows.append(('  Net Margin', nm_cells, 'sub-row margin-row'))
+
+    # ─── EBITDA ───
+    cells = [fmt_M(x.get('ebitda')) for x in hist]
+    cells.append(fmt_M(ltm_raw('ebitda_B')))
+    cells += [fmt_B(safe_get(fc_base, fy, 'ebitda_B')) for fy in fc_years]
+    rows.append(('EBITDA', cells, ''))
+
+    # ─── EPS ───
+    cells = [fmt_eps(x.get('epsDiluted')) for x in hist]
+    cells.append(fmt_eps(ltm_is.get('eps')))
+    cells += [fmt_eps(safe_get(fc_base, fy, 'gaap_eps')) for fy in fc_years]
+    rows.append(('EPS (Diluted)', cells, 'highlight-row'))
+
+    # ─── Shares ───
+    cells = [f"{x.get('weightedAverageShsOutDil',0)/1e6:.1f}M" if x.get('weightedAverageShsOutDil') else '—' for x in hist]
+    ltm_sh = ltm_is.get('shares_B')
+    cells.append(f"{ltm_sh*1000:.1f}M" if ltm_sh else '—')
+    cells += [f"{safe_get(fc_base, fy, 'ending_shares_M'):.1f}M" if safe_get(fc_base, fy, 'ending_shares_M') else '—' for fy in fc_years]
+    rows.append(('Shares (Diluted)', cells, 'sub-row'))
+
+    # ─── SBC ───
+    cells = []
+    for x in hist:
+        yr = x.get('date', '')[:4]
+        sbc = cf_by_yr.get(yr, {}).get('stockBasedCompensation')
+        cells.append(fmt_M(sbc) if sbc else '—')
+    cells.append('—')
+    cells += [fmt_B(safe_get(fc_base, fy, 'sbc_B')) for fy in fc_years]
+    rows.append(('SBC', cells, 'sub-row'))
+
+    return headers, rows, fc_years
+
+
+def build_bs_table(data):
+    """Build BS table: historical + latest quarter snapshot."""
+    bs_raw = sorted(data.get('bs_raw') or [], key=lambda x: x.get('date', ''))
+    hist = bs_raw[-HIST_YEARS:]
+    step0 = data.get('step0') or {}
+    q_label = safe_get(step0, 'bs_latest_q', 'quarter_label', default='Latest Q')
+    q_data = safe_get(step0, 'bs_latest_q') or {}
+
+    headers = [fy_label(x['date']) for x in hist] + [q_label]
+
+    def row(label, fmp_key, q_key=None, css=''):
+        cells = [fmt_M(x.get(fmp_key)) for x in hist]
+        if q_key:
+            qv = q_data.get(q_key)
+            cells.append(fmt_B(qv) if qv is not None else '—')
         else:
-            W(f'          <tr><td>{check_name}</td><td class="neg">FAIL</td></tr>')
-
-    W('        </table>')
-
-    W('        <h4 style="color:var(--text2);margin:16px 0 8px;">营运资本效率</h4>')
-    W('        <table>')
-    wc_fy_labels = [f"FY{str(is10[i]['fiscalYear'])[-2:]}" for i in range(5, 10)]
-    W('          <tr><th>Metric</th>' + ''.join(f'<th>{y}</th>' for y in wc_fy_labels) + '</tr>')
-    for metric, vals in [('DSO (days)', wc_data['dso']), ('DIO (days)', wc_data['dio']), ('DPO (days)', wc_data['dpo'])]:
-        W(f'          <tr><td>{metric}</td>' + ''.join(f'<td>{v}</td>' for v in vals) + '</tr>')
-    ccc_cells = ''
-    for v in wc_data['ccc']:
-        c = 'pos' if float(v) < 0 else ''
-        ccc_cells += f'<td class="{c}">{v}</td>'
-    W(f'          <tr class="bold highlight"><td><strong>CCC (days)</strong></td>{ccc_cells}</tr>')
-    W('        </table>')
-    W('      </div>')
-
-    # Right: Health Scorecard
-    W('      <div>')
-    W('        <h4 style="color:var(--text2);margin-bottom:16px;">健康评分卡</h4>')
-    for cat, sc, note in scores_list:
-        sc_color = score_color(sc)
-        W(f'        <div class="score-row"><span class="score-label">{cat}</span><div class="score-bar"><div class="score-fill" style="width:{sc*10}%;background:{sc_color};"></div></div><span class="score-val" style="color:{sc_color}">{sc}/10</span></div>')
-
-    overall_color = score_color(overall)
-    W(f'        <div style="border-top:1px solid var(--border);margin-top:12px;padding-top:12px;">')
-    W(f'          <div class="score-row"><span class="score-label" style="font-weight:700;">OVERALL</span><div class="score-bar"><div class="score-fill" style="width:{overall*10}%;background:linear-gradient(90deg,var(--green),var(--accent));"></div></div><span class="score-val" style="color:{overall_color};font-size:18px;">{overall:.1f}</span></div>')
-    W(f'        </div>')
-
-    W('        <div style="margin-top:20px;">')
-    for s_text in strengths:
-        W(f'          <div style="margin-bottom:8px;"><span class="tag tag-green">[+]</span> {h(s_text)}</div>')
-    if risks:
-        for i, r_text in enumerate(risks):
-            mt = 'margin-top:16px;' if i == 0 else ''
-            W(f'          <div style="{mt}margin-bottom:8px;"><span class="tag tag-red">[-]</span> {h(r_text)}</div>')
-    W('        </div>')
-    W('      </div>')
-    W('    </div>')
-    W('  </div>')
-    W('</div>')
-
-    # =====================================================
-    # STEP 9-12b: 5-Year Financial Forecast
-    # =====================================================
-    if forecast_output:
-        bc = forecast_output.get('base_case', {})
-        bear = forecast_output.get('bear_case', {})
-        bull = forecast_output.get('bull_case', {})
-        wacc_data = forecast_output.get('wacc', {})
-        sanity = forecast_output.get('sanity_checks', [])
-        meta = forecast_output.get('metadata', {})
-
-        fy_labels = [f'FY+{i}E' for i in range(1, 6)]
-        base_rows = [bc.get(fy, {}) for fy in fy_labels]
-
-        W('<div class="section">')
-        W('  <h2>Step 9-12b: 5年财务预测 (Forecast)</h2>')
-
-        # TABLE 12: Master Forecast Table
-        W('  <div class="card">')
-        W('    <h3>TABLE 12 — Base Case 主预测表</h3>')
-        W('    <div style="overflow-x:auto;">')
-        W('    <table class="data-table">')
-        W('      <thead><tr>')
-        W('        <th>指标</th>')
-        for fy in fy_labels:
-            W(f'        <th>{fy}</th>')
-        W('      </tr></thead>')
-        W('      <tbody>')
-
-        # Revenue
-        W('      <tr><td style="font-weight:600;">Revenue ($B)</td>')
-        for r in base_rows:
-            W(f'        <td>{r.get("revenue_B", 0):.1f}</td>')
-        W('      </tr>')
-
-        # Revenue YoY
-        W('      <tr><td>Revenue YoY %</td>')
-        for r in base_rows:
-            W(f'        <td>{r.get("revenue_yoy_pct", 0):.1f}%</td>')
-        W('      </tr>')
-
-        # Gross Margin
-        W('      <tr><td>Gross Margin %</td>')
-        for r in base_rows:
-            W(f'        <td>{r.get("gm_pct", 0):.1f}%</td>')
-        W('      </tr>')
-
-        # Operating Margin
-        W('      <tr><td>Operating Margin %</td>')
-        for r in base_rows:
-            W(f'        <td>{r.get("om_pct", 0):.1f}%</td>')
-        W('      </tr>')
-
-        # Net Margin
-        W('      <tr><td>Net Margin %</td>')
-        for r in base_rows:
-            W(f'        <td>{r.get("nm_pct", 0):.1f}%</td>')
-        W('      </tr>')
-
-        # EBIT
-        W('      <tr><td>EBIT ($B)</td>')
-        for r in base_rows:
-            W(f'        <td>{r.get("ebit_B", 0):.1f}</td>')
-        W('      </tr>')
-
-        # GAAP NI
-        W('      <tr><td>GAAP Net Income ($B)</td>')
-        for r in base_rows:
-            W(f'        <td>{r.get("gaap_ni_B", 0):.1f}</td>')
-        W('      </tr>')
-
-        # GAAP EPS
-        W('      <tr style="border-top:2px solid var(--border);"><td style="font-weight:600;">GAAP EPS</td>')
-        for r in base_rows:
-            W(f'        <td>${r.get("gaap_eps", 0):.2f}</td>')
-        W('      </tr>')
-
-        # Non-GAAP EPS
-        W('      <tr><td style="font-weight:600;">Non-GAAP EPS</td>')
-        for r in base_rows:
-            W(f'        <td>${r.get("nongaap_eps", 0):.2f}</td>')
-        W('      </tr>')
-
-        # OCF
-        W('      <tr style="border-top:2px solid var(--border);"><td>OCF ($B)</td>')
-        for r in base_rows:
-            W(f'        <td>{r.get("ocf_B", 0):.1f}</td>')
-        W('      </tr>')
-
-        # CapEx
-        W('      <tr><td>CapEx ($B)</td>')
-        for r in base_rows:
-            W(f'        <td>{r.get("capex_B", 0):.1f}</td>')
-        W('      </tr>')
-
-        # Standard FCF
-        W('      <tr><td>Standard FCF ($B)</td>')
-        for r in base_rows:
-            W(f'        <td>{r.get("standard_fcf_B", 0):.1f}</td>')
-        W('      </tr>')
-
-        # Strict FCF
-        W('      <tr><td style="font-weight:600;">Strict FCF ($B)</td>')
-        for r in base_rows:
-            W(f'        <td>{r.get("strict_fcf_B", 0):.1f}</td>')
-        W('      </tr>')
-
-        # SBC
-        W('      <tr style="border-top:2px solid var(--border);"><td>SBC ($B)</td>')
-        for r in base_rows:
-            W(f'        <td>{r.get("sbc_B", 0):.1f}</td>')
-        W('      </tr>')
-
-        # SBC % Rev
-        W('      <tr><td>SBC / Revenue %</td>')
-        for r in base_rows:
-            W(f'        <td>{r.get("sbc_rev_pct", 0):.1f}%</td>')
-        W('      </tr>')
-
-        # Shares
-        W('      <tr style="border-top:2px solid var(--border);"><td>Shares (M)</td>')
-        for r in base_rows:
-            W(f'        <td>{r.get("ending_shares_M", 0):,.0f}</td>')
-        W('      </tr>')
-
-        # Shares YoY
-        W('      <tr><td>Shares YoY %</td>')
-        for r in base_rows:
-            W(f'        <td>{r.get("shares_yoy_pct", 0):+.1f}%</td>')
-        W('      </tr>')
-
-        W('      </tbody>')
-        W('    </table>')
-        W('    </div>')
-        W('  </div>')
-
-        # TABLE 12a: Bear/Bull Stress Test
-        if bear or bull:
-            W('  <div class="card">')
-            W('    <h3>TABLE 12a — Bear / Bull 压力测试 (FY+3E ~ FY+5E)</h3>')
-            W('    <div style="overflow-x:auto;">')
-            W('    <table class="data-table">')
-            W('      <thead><tr>')
-            W('        <th>情景</th><th>指标</th>')
-            for fy in ['FY+3E', 'FY+4E', 'FY+5E']:
-                W(f'        <th>{fy}</th>')
-            W('      </tr></thead>')
-            W('      <tbody>')
-
-            for scenario_name, scenario_data, color in [('Bear', bear, 'var(--red)'), ('Bull', bull, 'var(--green)')]:
-                if not scenario_data:
-                    continue
-                s_rows = [scenario_data.get(f'FY+{i}E', {}) for i in range(3, 6)]
-                W(f'      <tr><td rowspan="4" style="font-weight:600;color:{color};">{scenario_name}</td>')
-                W(f'          <td>Revenue ($B)</td>')
-                for r in s_rows:
-                    W(f'          <td>{r.get("revenue_B", 0):.1f}</td>')
-                W('      </tr>')
-                W(f'      <tr><td>GAAP EPS</td>')
-                for r in s_rows:
-                    W(f'          <td>${r.get("gaap_eps", 0):.2f}</td>')
-                W('      </tr>')
-                W(f'      <tr><td>Non-GAAP EPS</td>')
-                for r in s_rows:
-                    W(f'          <td>${r.get("nongaap_eps", 0):.2f}</td>')
-                W('      </tr>')
-                W(f'      <tr><td>Strict FCF ($B)</td>')
-                for r in s_rows:
-                    W(f'          <td>{r.get("strict_fcf_B", 0):.1f}</td>')
-                W('      </tr>')
-
-            W('      </tbody>')
-            W('    </table>')
-            W('    </div>')
-            W('  </div>')
-
-        # Sanity Checks
-        if sanity:
-            pass_count = sum(1 for s in sanity if s.get('result') == 'PASS')
-            W('  <div class="card">')
-            W(f'    <h3>Sanity Checks ({pass_count}/{len(sanity)})</h3>')
-            W('    <div style="display:flex;flex-wrap:wrap;gap:8px;">')
-            for s in sanity:
-                r = s.get('result', 'N/A')
-                sc_color = 'var(--green)' if r == 'PASS' else 'var(--yellow)' if r == 'WARN' else 'var(--red)'
-                W(f'      <div style="padding:6px 12px;border-radius:6px;border:1px solid {sc_color};font-size:13px;">')
-                W(f'        <span style="color:{sc_color};font-weight:600;">{r}</span> {h(s.get("name",""))}')
-                W(f'        <div style="color:var(--muted);font-size:11px;">{h(s.get("value",""))}</div>')
-                W(f'      </div>')
-            W('    </div>')
-            W('  </div>')
-
-        W('</div>')
-
-    # =====================================================
-    # STEP 12.5: WACC
-    # =====================================================
-    if forecast_output and forecast_output.get('wacc'):
-        wacc_data = forecast_output['wacc']
-        W('<div class="section">')
-        W('  <h2>Step 12.5: WACC 加权平均资本成本</h2>')
-        W('  <div class="card">')
-        W('    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px;">')
-
-        wacc_items = [
-            ('Risk-Free Rate', f'{wacc_data.get("risk_free_rate", 0):.1f}%'),
-            ('Blume Beta', f'{wacc_data.get("blume_beta", 0):.3f}'),
-            ('ERP', f'{wacc_data.get("erp", 0):.1f}%'),
-            ('Ke (Cost of Equity)', f'{wacc_data.get("ke", 0):.1f}%'),
-            ('Kd (After-tax)', f'{wacc_data.get("kd_aftertax", 0):.2f}%'),
-            ('E/(E+D) Weight', f'{wacc_data.get("equity_weight", 0):.1f}%'),
-            ('WACC', f'{wacc_data.get("wacc", 0):.2f}%'),
-            ('Terminal g', f'{wacc_data.get("terminal_growth_rate", 0):.1f}%'),
-        ]
-
-        for label, val in wacc_items:
-            is_wacc = label == 'WACC'
-            style = 'font-size:18px;color:var(--accent);' if is_wacc else ''
-            W(f'      <div style="padding:12px;border-radius:8px;background:var(--card-bg);border:1px solid var(--border);">')
-            W(f'        <div style="color:var(--muted);font-size:12px;">{label}</div>')
-            W(f'        <div style="font-size:16px;font-weight:600;{style}">{val}</div>')
-            W(f'      </div>')
-
-        W('    </div>')
-
-        # Sensitivity matrix
-        sens = wacc_data.get('sensitivity', {})
-        if sens:
-            W('    <h4 style="margin-top:20px;">WACC-g 敏感性矩阵 (Implied Terminal PE)</h4>')
-            W('    <div style="overflow-x:auto;">')
-            W('    <table class="data-table">')
-
-            # Get g-rate columns from first WACC row
-            first_key = list(sens.keys())[0]
-            g_rates = list(sens[first_key].keys())
-            W('      <thead><tr><th>WACC \\ g</th>')
-            for g in g_rates:
-                W(f'        <th>{g}</th>')
-            W('      </tr></thead>')
-            W('      <tbody>')
-            for wacc_label, g_map in sens.items():
-                is_base = wacc_label == f'WACC={wacc_data.get("wacc", 0):.2f}%'
-                row_style = 'background:rgba(99,179,237,0.1);font-weight:600;' if is_base else ''
-                W(f'      <tr style="{row_style}"><td>{wacc_label}</td>')
-                for g_key, pe_val in g_map.items():
-                    is_base_cell = is_base and g_key == f'g={wacc_data.get("terminal_growth_rate", 0):.1f}%'
-                    cell_style = 'color:var(--accent);font-weight:700;' if is_base_cell else ''
-                    W(f'        <td style="{cell_style}">{pe_val:.1f}x</td>')
-                W('      </tr>')
-            W('      </tbody>')
-            W('    </table>')
-            W('    </div>')
-
-        W('  </div>')
-        W('</div>')
-
-    # =====================================================
-    # STEP 13-16: Valuation
-    # =====================================================
-    if valuation_output:
-        dcf = valuation_output.get('dcf_model', {})
-        pe_mod = valuation_output.get('pe_model', {})
-        ev_mod = valuation_output.get('ev_ebitda_model', {})
-        blended = valuation_output.get('blended', {})
-        sanity_g_raw = valuation_output.get('sanity_gates', {})
-        sanity_g = sanity_g_raw.get('gates', []) if isinstance(sanity_g_raw, dict) else sanity_g_raw
-        scenarios = valuation_output.get('scenarios', {})
-        summary = valuation_output.get('summary', {})
-        v_price = valuation_output.get('current_price', price)
-
-        W('<div class="section">')
-        W('  <h2>Step 13-16: 多模型估值 (Valuation)</h2>')
-
-        # --- Model Comparison Card (no blending) ---
-        comparison = valuation_output.get('model_comparison', {})
-        confidence = comparison.get('confidence', blended.get('confidence', 'N/A'))
-        conf_color = 'var(--green)' if confidence == 'HIGH' else 'var(--yellow)' if confidence == 'MODERATE' else 'var(--red)'
-        max_div = comparison.get('max_divergence_pct', blended.get('model_variance_pct', 0))
-
-        W('  <div class="card">')
-        W('    <h3>估值模型对比 (独立估值，不加权)</h3>')
-        W('    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:16px;text-align:center;">')
-
-        model_targets = [
-            ('PE Model', blended.get('pe_price', 0)),
-            ('DCF Model', blended.get('dcf_price', 0)),
-            ('EV/EBITDA', blended.get('ev_price', 0)),
-        ]
-        for m_name, m_price in model_targets:
-            vs_pct = ((m_price - v_price) / v_price * 100) if v_price > 0 and m_price > 0 else 0
-            m_vs_color = 'var(--green)' if vs_pct > 0 else 'var(--red)'
-            W(f'      <div style="padding:20px;border-radius:8px;border:1px solid var(--border);">')
-            W(f'        <div style="color:var(--muted);font-size:13px;">{m_name}</div>')
-            W(f'        <div style="font-size:28px;font-weight:700;margin:8px 0;">${m_price:.0f}</div>')
-            W(f'        <div style="font-size:14px;color:{m_vs_color};">vs ${v_price:.0f} ({vs_pct:+.1f}%)</div>')
-            W(f'      </div>')
-
-        W('    </div>')
-
-        # Divergence info
-        W(f'    <div style="margin-top:16px;padding:12px;border-radius:8px;background:rgba(99,179,237,0.05);border:1px solid var(--border);">')
-        W(f'      <div style="display:flex;justify-content:space-between;align-items:center;">')
-        W(f'        <span>最大模型分歧: <strong>{max_div:.0f}%</strong></span>')
-        W(f'        <span class="tag" style="background:{conf_color};color:#000;">一致性: {confidence}</span>')
-        W(f'      </div>')
-
-        # Diagnostics (divergence reasons)
-        diagnostics = comparison.get('diagnostics', []) or summary.get('diagnostics', [])
-        if diagnostics:
-            W(f'      <div style="margin-top:8px;font-size:13px;color:var(--muted);">')
-            for diag in diagnostics:
-                W(f'        <div style="margin-top:4px;">- {h(diag)}</div>')
-            W(f'      </div>')
-
-        W(f'    </div>')
-        W('  </div>')
-
-        # --- DCF Projection Table ---
-        proj_table = dcf.get('projection_table', [])
-        ka = dcf.get('key_assumptions', {})
-        vb = dcf.get('valuation_bridge', {})
-        hist_actuals = dcf.get('historical_actuals', [])
-
-        if proj_table:
-            W('  <div class="card">')
-            W('    <h3>DCF 现金流折现模型</h3>')
-
-            # Key Assumptions
-            W('    <h4>KEY ASSUMPTIONS</h4>')
-            W('    <div style="display:flex;flex-wrap:wrap;gap:12px;margin-bottom:16px;">')
-            ka_items = [
-                ('Stage 1 Avg Growth', f'{ka.get("stage1_avg_growth_pct", 0):.1f}%'),
-                ('Stage 1 Exit Growth', f'{ka.get("stage1_exit_growth_pct", 0):.1f}%'),
-                ('Stage 2 Decay', f'{ka.get("stage2_decay_factor", 0):.2f}'),
-                ('FCF Margin (Stable)', f'{ka.get("fcf_margin_stabilized_pct", 0):.1f}%'),
-                ('WACC', f'{ka.get("discount_rate_pct", 0):.2f}%'),
-                ('Perpetual g', f'{ka.get("perpetual_growth_pct", 0):.1f}%'),
-            ]
-            for ka_label, ka_val in ka_items:
-                W(f'      <div style="padding:8px 14px;border-radius:6px;background:rgba(99,179,237,0.08);border:1px solid var(--border);font-size:13px;">')
-                W(f'        <span style="color:var(--muted);">{ka_label}:</span> <span style="font-weight:600;">{ka_val}</span>')
-                W(f'      </div>')
-            W('    </div>')
-
-            # Projection Table (Historical + 10yr forecast)
-            W('    <h4>PROJECTION TABLE</h4>')
-            W('    <div style="overflow-x:auto;">')
-            W('    <table class="data-table">')
-            W('      <thead><tr>')
-            W('        <th>Year</th>')
-
-            # Historical columns
-            for ha in hist_actuals:
-                W(f'        <th style="color:var(--muted);">{ha.get("label", "")}</th>')
-
-            # Stage 1 (FY+1 to FY+5)
-            stage1 = [p for p in proj_table if p.get('year_idx', 0) <= 5]
-            stage2 = [p for p in proj_table if p.get('year_idx', 0) > 5]
-
-            for p in stage1:
-                W(f'        <th style="color:var(--green);">{p.get("label", "")}</th>')
-            for p in stage2:
-                W(f'        <th style="color:var(--yellow);">{p.get("label", "")}</th>')
-            W('      </tr></thead>')
-            W('      <tbody>')
-
-            # Revenue row
-            W('      <tr><td style="font-weight:600;">Revenue ($B)</td>')
-            for ha in hist_actuals:
-                W(f'        <td style="color:var(--muted);">{ha.get("revenue_B", 0):.1f}</td>')
-            for p in proj_table:
-                W(f'        <td>{p.get("revenue_B", 0):.1f}</td>')
-            W('      </tr>')
-
-            # Revenue Growth
-            W('      <tr><td>YoY Growth %</td>')
-            for ha in hist_actuals:
-                g = ha.get('revenue_growth_pct', 0)
-                W(f'        <td style="color:var(--muted);">{g:.1f}%</td>')
-            for p in proj_table:
-                W(f'        <td>{p.get("revenue_growth_pct", 0):.1f}%</td>')
-            W('      </tr>')
-
-            # FCF
-            W('      <tr><td style="font-weight:600;">FCF ($B)</td>')
-            for ha in hist_actuals:
-                W(f'        <td style="color:var(--muted);">{ha.get("fcf_B", 0):.1f}</td>')
-            for p in proj_table:
-                W(f'        <td>{p.get("fcf_B", 0):.1f}</td>')
-            W('      </tr>')
-
-            # FCF Margin
-            W('      <tr><td>FCF Margin %</td>')
-            for ha in hist_actuals:
-                W(f'        <td style="color:var(--muted);">{ha.get("fcf_margin_pct", 0):.1f}%</td>')
-            for p in proj_table:
-                W(f'        <td>{p.get("fcf_margin_pct", 0):.1f}%</td>')
-            W('      </tr>')
-
-            # Discount Factor
-            W('      <tr style="border-top:2px solid var(--border);"><td>Discount Factor</td>')
-            for ha in hist_actuals:
-                W(f'        <td style="color:var(--muted);">--</td>')
-            for p in proj_table:
-                W(f'        <td>{p.get("discount_factor", 0):.4f}</td>')
-            W('      </tr>')
-
-            # PV of FCF
-            W('      <tr><td style="font-weight:600;">PV of FCF ($B)</td>')
-            for ha in hist_actuals:
-                W(f'        <td style="color:var(--muted);">--</td>')
-            for p in proj_table:
-                cv = p.get('continuing_value_B')
-                if cv and cv > 0:
-                    # Last year: PV includes terminal value
-                    W(f'        <td style="color:var(--accent);font-weight:600;">{p.get("pv_fcf_B", 0):.1f}</td>')
-                else:
-                    W(f'        <td>{p.get("pv_fcf_B", 0):.1f}</td>')
-            W('      </tr>')
-
-            # Continuing Value (only last year)
-            W('      <tr><td>Continuing Value ($B)</td>')
-            for ha in hist_actuals:
-                W(f'        <td style="color:var(--muted);">--</td>')
-            for p in proj_table:
-                cv = p.get('continuing_value_B')
-                if cv and cv > 0:
-                    W(f'        <td style="color:var(--accent);">{cv:,.1f}</td>')
-                else:
-                    W(f'        <td>--</td>')
-            W('      </tr>')
-
-            W('      </tbody>')
-            W('    </table>')
-            W('    </div>')
-
-            # Stage legend
-            W('    <div style="margin-top:8px;font-size:12px;color:var(--muted);">')
-            W('      <span style="color:var(--green);">Stage 1 (Y1-5):</span> 详细预测 | ')
-            W(f'      <span style="color:var(--yellow);">Stage 2 (Y6-10):</span> 衰减增长 (decay={ka.get("stage2_decay_factor",0.8):.2f}) | ')
-            W(f'      <span style="color:var(--accent);">Terminal:</span> Gordon Growth g={ka.get("perpetual_growth_pct",3.0):.1f}%')
-            W('    </div>')
-
-            # VALUATION BRIDGE
-            if vb:
-                W('    <h4 style="margin-top:24px;">VALUATION BRIDGE</h4>')
-                W('    <table class="data-table" style="max-width:500px;">')
-                W('      <tbody>')
-
-                bridge_rows = [
-                    ('Enterprise Value', vb.get('enterprise_value_B', 0), ''),
-                    ('(+) Cash & Equivalents', vb.get('cash_B', 0), f'{vb.get("cash_pct", 0):.1f}%'),
-                    ('(-) Minority Interest', -vb.get('minority_interest_B', 0), ''),
-                    ('(-) Total Debt', -vb.get('debt_B', 0), f'{vb.get("debt_pct", 0):.1f}%'),
-                    ('= Equity Value', vb.get('equity_value_B', 0), f'{vb.get("equity_pct", 0):.1f}%'),
-                ]
-
-                for br_label, br_val, br_note in bridge_rows:
-                    is_eq = br_label.startswith('= ')
-                    style = 'font-weight:700;border-top:2px solid var(--border);' if is_eq else ''
-                    W(f'      <tr style="{style}"><td>{br_label}</td><td>${abs(br_val):.1f}B</td><td style="color:var(--muted);font-size:12px;">{br_note}</td></tr>')
-
-                shares_m = vb.get('shares_M', 0)
-                per_share = vb.get('equity_value_per_share', 0)
-                W(f'      <tr style="border-top:2px solid var(--border);"><td>/ Shares Outstanding</td><td>{shares_m:,.0f}M</td><td></td></tr>')
-                W(f'      <tr><td style="font-weight:700;font-size:16px;color:var(--accent);">= DCF Per Share</td><td style="font-weight:700;font-size:16px;color:var(--accent);">${per_share:.2f}</td><td></td></tr>')
-
-                W('      </tbody>')
-                W('    </table>')
-
-                # EV composition
-                tv_pct = dcf.get('tv_pct_of_ev', 0)
-                stage1_pct = 100 - tv_pct
-                W(f'    <div style="margin-top:12px;font-size:13px;color:var(--muted);">EV 构成: Stage 1+2 PV = {stage1_pct:.0f}% | Terminal Value PV = {tv_pct:.0f}%</div>')
-
-            W('  </div>')
-
-        # --- PE Model Summary ---
-        pe_years = pe_mod.get('per_year', {})
-        if pe_years:
-            W('  <div class="card">')
-            W('    <h3>PE 估值 — 逐年目标价</h3>')
-            W('    <div style="overflow-x:auto;">')
-            W('    <table class="data-table">')
-            W('      <thead><tr><th>Year</th><th>Non-GAAP EPS</th><th>Target PE</th><th>Target Price</th><th>PV (Discounted)</th></tr></thead>')
-            W('      <tbody>')
-            for py_label, py in pe_years.items():
-                W(f'      <tr><td>{py_label}</td>')
-                W(f'          <td>${py.get("nongaap_eps", 0):.2f}</td>')
-                W(f'          <td>{py.get("target_pe_nongaap", 0):.1f}x</td>')
-                W(f'          <td>${py.get("nongaap_target", 0):.2f}</td>')
-                W(f'          <td>${py.get("pv_target", 0):.2f}</td></tr>')
-            W('      </tbody>')
-            W('    </table>')
-            W('    </div>')
-
-            pe_12m = pe_mod.get('target_12m', 0)
-            W(f'    <div style="margin-top:8px;font-weight:600;">PE 12M Target: ${pe_12m:.2f}</div>')
-            W('  </div>')
-
-        # --- EV/EBITDA Summary ---
-        if ev_mod:
-            W('  <div class="card">')
-            W('    <h3>EV/EBITDA 估值</h3>')
-            W('    <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">')
-
-            near = ev_mod.get('near_term', {})
-            term = ev_mod.get('terminal', {})
-
-            for ev_label, ev_data in [('近期 (FY+1E)', near), ('终期 (FY+5E)', term)]:
-                if ev_data:
-                    W(f'      <div style="padding:16px;border-radius:8px;border:1px solid var(--border);">')
-                    W(f'        <div style="font-weight:600;margin-bottom:8px;">{ev_label}</div>')
-                    W(f'        <div>EBITDA: ${ev_data.get("ebitda_B", 0):.1f}B</div>')
-                    W(f'        <div>Multiple: {ev_data.get("multiple", 0):.1f}x</div>')
-                    W(f'        <div>EV: ${ev_data.get("ev_B", 0):.1f}B</div>')
-                    W(f'        <div style="font-weight:600;margin-top:4px;">Per Share: ${ev_data.get("per_share", 0):.2f}</div>')
-                    W(f'      </div>')
-
-            W('    </div>')
-            W('  </div>')
-
-        # --- Sanity Gates ---
-        if sanity_g:
-            pass_g = sum(1 for s in sanity_g if s.get('result') == 'PASS')
-            W('  <div class="card">')
-            W(f'    <h3>Sanity Gates ({pass_g}/{len(sanity_g)})</h3>')
-            W('    <div style="display:flex;flex-wrap:wrap;gap:8px;">')
-            for sg in sanity_g:
-                r = sg.get('result', 'N/A')
-                sg_color = 'var(--green)' if r == 'PASS' else 'var(--red)'
-                W(f'      <div style="padding:6px 12px;border-radius:6px;border:1px solid {sg_color};font-size:13px;">')
-                W(f'        <span style="color:{sg_color};font-weight:600;">{r}</span> {h(sg.get("name",""))}')
-                W(f'        <div style="color:var(--muted);font-size:11px;">{h(str(sg.get("value","")))}</div>')
-                W(f'      </div>')
-            W('    </div>')
-            W('  </div>')
-
-        W('</div>')
-
-    # =====================================================
-    # STEP 17: Scenarios & Conclusion
-    # =====================================================
-    if valuation_output:
-        scenarios = valuation_output.get('scenarios', {})
-        summary = valuation_output.get('summary', {})
-
-        if scenarios:
-            W('<div class="section">')
-            W('  <h2>Step 17: 情景分析与投资结论</h2>')
-
-            # Scenario cards
-            W('  <div class="card">')
-            W('    <h3>Bull / Base / Bear 5年情景</h3>')
-            W('    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:16px;text-align:center;">')
-
-            for sc_name, sc_color_val in [('bull', 'var(--green)'), ('base', 'var(--accent)'), ('bear', 'var(--red)')]:
-                sc_data = scenarios.get(sc_name, {})
-                sc_label = sc_name.upper()
-                fy5_target = sc_data.get('fy5_target_nominal', 0)
-                fy5_pv = sc_data.get('fy5_target_pv', 0)
-                ann_ret = sc_data.get('annualized_return_pct', 0)
-                fy5_eps = sc_data.get('fy5_nongaap_eps', 0)
-                fy5_pe = sc_data.get('fy5_pe', 0)
-                ret_color = 'var(--green)' if ann_ret > 0 else 'var(--red)'
-
-                W(f'      <div style="padding:20px;border-radius:8px;border:2px solid {sc_color_val};">')
-                W(f'        <div style="font-weight:700;font-size:16px;color:{sc_color_val};">{sc_label}</div>')
-                W(f'        <div style="font-size:28px;font-weight:700;margin:8px 0;">${fy5_target:.0f}</div>')
-                W(f'        <div style="font-size:12px;color:var(--muted);">FY+5 Target (Nominal)</div>')
-                W(f'        <div style="margin-top:8px;color:{ret_color};font-weight:600;">{ann_ret:+.1f}% p.a.</div>')
-                W(f'        <div style="font-size:12px;color:var(--muted);margin-top:8px;">EPS ${fy5_eps:.2f} x {fy5_pe:.1f}x PE</div>')
-                W(f'        <div style="font-size:12px;color:var(--muted);">PV: ${fy5_pv:.0f}</div>')
-                W(f'      </div>')
-
-            W('    </div>')
-            W('  </div>')
-
-            # Summary card
-            W('  <div class="card" style="text-align:center;">')
-            W('    <h3>投资总结</h3>')
-            W('    <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:16px;max-width:600px;margin:0 auto;">')
-
-            sum_items = [
-                ('12M 目标价', f'${summary.get("target_12m", 0):.2f}'),
-                ('DCF 内在价值', f'${summary.get("dcf_intrinsic", 0):.2f}'),
-                ('模型置信度', summary.get('model_confidence', 'N/A')),
-                ('Sanity 通过率', summary.get('sanity_overall', 'N/A')),
-            ]
-            for si_label, si_val in sum_items:
-                W(f'      <div style="padding:12px;border-radius:8px;border:1px solid var(--border);">')
-                W(f'        <div style="color:var(--muted);font-size:12px;">{si_label}</div>')
-                W(f'        <div style="font-size:18px;font-weight:600;">{si_val}</div>')
-                W(f'      </div>')
-
-            W('    </div>')
-            W('  </div>')
-
-            W('</div>')
-
-    # Footer
-    W(f'<div class="footnote" style="text-align:center;margin-top:24px;padding:16px;border-top:1px solid var(--border);">')
-    W(f'  Stock Valuation Pro v8.0 | 数据源: FMP Premium | 由 Claude Code 生成')
-    W(f'</div>')
-    W('</div></body></html>')
-
-    # Write
-    html_str = '\n'.join(html)
-    out_path = CACHE_DIR / ticker / f'{ticker}_report.html'
+            cells.append('—')
+        return (label, cells, css)
+
+    rows = [
+        row('Total Assets', 'totalAssets', 'total_assets_B'),
+        row('  Cash & Equivalents', 'cashAndCashEquivalents', 'cash_B', 'sub-row'),
+        row('  Short-Term Investments', 'shortTermInvestments', css='sub-row'),
+        row('  Net Receivables', 'netReceivables', css='sub-row'),
+        row('  Goodwill', 'goodwill', css='sub-row'),
+        row('  Intangible Assets', 'intangibleAssets', css='sub-row'),
+        row('  PP&E (Net)', 'propertyPlantEquipmentNet', css='sub-row'),
+        row('  Other Non-Current Assets', 'otherNonCurrentAssets', css='sub-row'),
+        row('Total Liabilities', 'totalLiabilities', 'total_liabilities_B'),
+        row('  Current Liabilities', 'totalCurrentLiabilities', css='sub-row'),
+        row('  Long-Term Debt', 'longTermDebt', css='sub-row'),
+        row('  Total Debt', 'totalDebt', 'total_debt_B', 'sub-row'),
+        row('  Deferred Revenue', 'deferredRevenue', css='sub-row'),
+        row('  Other Non-Current Liabilities', 'otherNonCurrentLiabilities', css='sub-row'),
+        row("Shareholders' Equity", 'totalStockholdersEquity', 'equity_B', 'highlight-row'),
+        row('  Retained Earnings', 'retainedEarnings', css='sub-row'),
+    ]
+    # Remove rows where ALL historical values are "—" (field not in FMP data)
+    rows = [(l, c, s) for l, c, s in rows if any(v != '—' for v in c)]
+    return headers, rows
+
+
+def build_cf_table(data):
+    """Build merged CF table: historical + LTM + forecast."""
+    cf_raw = sorted(data.get('cf_raw') or [], key=lambda x: x.get('date', ''))
+    hist = cf_raw[-HIST_YEARS:]
+    step0 = data.get('step0') or {}
+    is_raw = sorted(data.get('is_raw') or [], key=lambda x: x.get('date', ''))
+    is_by_yr = {x.get('date', '')[:4]: x for x in is_raw}
+    fc_base = safe_get(data.get('forecast'), 'base_case') or {}
+    fc_years = sorted([k for k in fc_base if k.startswith('FY+')])
+    cf_ltm = safe_get(step0, 'cf_ltm') or {}
+
+    headers = [fy_label(x['date']) for x in hist]
+    headers.append("LTM")
+    headers += [fc_label(data, fy) for fy in fc_years]
+
+    def row(label, fmp_key, ltm_key=None, fc_key=None, css='', abs_val=False):
+        cells = []
+        for x in hist:
+            v = x.get(fmp_key)
+            if abs_val and v: v = abs(v)
+            cells.append(fmt_M(v) if v else '—')
+        ltm_v = cf_ltm.get(ltm_key) if ltm_key else None
+        cells.append(fmt_B(ltm_v) if ltm_v is not None else '—')
+        for fy in fc_years:
+            v = safe_get(fc_base, fy, fc_key) if fc_key else None
+            cells.append(fmt_B(v) if v is not None else '—')
+        return (label, cells, css)
+
+    rows = [
+        row('Operating Cash Flow', 'operatingCashFlow', 'ocf_B', 'ocf_B'),
+        row('Capital Expenditure', 'capitalExpenditure', 'capex_B', 'capex_B', abs_val=True),
+        row('Free Cash Flow', 'freeCashFlow', 'fcf_B', 'standard_fcf_B'),
+        row('SBC', 'stockBasedCompensation', 'sbc_B', 'sbc_B', css='sub-row'),
+        row('Strict FCF (FCF-SBC)', None, 'strict_fcf_B', 'strict_fcf_B', css='highlight-row'),
+    ]
+
+    # FCF Margin
+    fm_cells = []
+    for x in hist:
+        fcf = x.get('freeCashFlow', 0) or 0
+        yr = x.get('date', '')[:4]
+        rev = is_by_yr.get(yr, {}).get('revenue', 1) or 1
+        fm_cells.append(fmt_pct(fcf/rev*100) if fcf and rev else '—')
+    fm_cells.append(fmt_pct(cf_ltm.get('fcf_margin_pct')))
+    for fy in fc_years:
+        fcf_v = safe_get(fc_base, fy, 'standard_fcf_B')
+        rev_v = safe_get(fc_base, fy, 'revenue_B')
+        fm_cells.append(fmt_pct(fcf_v/rev_v*100) if fcf_v and rev_v else '—')
+    rows.append(('  FCF Margin', fm_cells, 'sub-row margin-row'))
+
+    rows.append(row('Share Buyback', 'commonStockRepurchased', 'buyback_B', 'buyback_budget_B', abs_val=True))
+    rows.append(row('Dividends Paid', 'commonDividendsPaid', 'dividends_B', 'total_dividends_B', abs_val=True))
+
+    # Dividend per share (forecast only)
+    dps_cells = ['—'] * len(hist) + ['—']
+    for fy in fc_years:
+        dps = safe_get(fc_base, fy, 'dividend_per_share')
+        dps_cells.append(fmt_eps(dps) if dps else '—')
+    rows.append(('  DPS', dps_cells, 'sub-row'))
+
+    # Shares
+    sh_cells = []
+    for x in hist:
+        yr = x.get('date', '')[:4]
+        v = is_by_yr.get(yr, {}).get('weightedAverageShsOutDil')
+        sh_cells.append(f"{v/1e6:.1f}M" if v else '—')
+    ltm_sh = safe_get(step0, 'is_ltm', 'shares_B')
+    sh_cells.append(f"{ltm_sh*1000:.1f}M" if ltm_sh else '—')
+    for fy in fc_years:
+        v = safe_get(fc_base, fy, 'ending_shares_M')
+        sh_cells.append(f"{v:.1f}M" if v is not None else '—')
+    rows.append(('Diluted Shares', sh_cells, ''))
+
+    return headers, rows, fc_years
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+# HTML Table Renderer
+# ═══════════════════════════════════════════════════════════════════════════
+
+def _is_forecast_col(hdr):
+    """Check if header is a forecast column (ends with E, e.g. FY2026E)."""
+    return bool(re.match(r'^FY\d{4}E$', hdr))
+
+def render_table(headers, rows, table_id=""):
+    """Render table with FY+1E/FY+5E column highlighting."""
+    # Find first and last forecast columns for dual-color highlighting
+    fc_indices = [i for i, h in enumerate(headers) if _is_forecast_col(h)]
+    fy1_idx = fc_indices[0] if fc_indices else -1
+    fy5_idx = fc_indices[-1] if fc_indices else -1
+
+    h = f'<div class="table-wrapper"><table id="{table_id}" class="data-table">\n<thead><tr><th></th>'
+    for i, hdr in enumerate(headers):
+        css = ""
+        if i == fy1_idx:
+            css = ' class="fc-col fy1-col"'
+        elif i == fy5_idx and fy5_idx != fy1_idx:
+            css = ' class="fc-col fy5-col"'
+        elif _is_forecast_col(hdr):
+            css = ' class="fc-col"'
+        elif "LTM" in hdr:
+            css = ' class="ltm-col"'
+        h += f'<th{css}>{hdr}</th>'
+    h += '</tr></thead>\n<tbody>\n'
+
+    for ri, (label, cells, css_class) in enumerate(rows):
+        # Zebra striping for non-sub rows
+        stripe = ' zebra' if ri % 2 == 0 else ''
+        rc = f' class="{css_class}{stripe}"' if css_class else (f' class="{stripe.strip()}"' if stripe.strip() else '')
+        h += f'<tr{rc}><td class="row-label">{label}</td>'
+        for i, cell in enumerate(cells):
+            tc = ""
+            if i == fy1_idx: tc = ' class="fy1-cell"'
+            elif i == fy5_idx and fy5_idx != fy1_idx: tc = ' class="fy5-cell"'
+            elif i < len(headers) and _is_forecast_col(headers[i]): tc = ' class="fc-cell"'
+            elif i < len(headers) and "LTM" in headers[i]: tc = ' class="ltm-cell"'
+            h += f'<td{tc}>{cell}</td>'
+        h += '</tr>\n'
+
+    h += '</tbody></table></div>\n'
+    return h
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+# Section Builders
+# ═══════════════════════════════════════════════════════════════════════════
+
+def sec_overview(data):
+    h14 = data.get('h14') or {}; step0 = data.get('step0') or {}
+    h17 = data.get('h17') or {}; h1316 = data.get('h1316') or {}
+    ticker = data['ticker']; name = h14.get('company_name', ticker)
+    rec = h17.get('recommendation', 'N/A')
+    price = safe_get(step0, 'valuation', 'price', default=0)
+    target = h1316.get('blended_target', 0); upside = h1316.get('blended_vs_current_pct', 0)
+    rc = {'BUY':'#4caf7c','HOLD':'#d4a84c','SELL':'#c75050'}.get(rec, '#999')
+    biz = h14.get('business_model_zh') or h14.get('business_model', '')
+    return f"""
+    <div class="section" id="overview">
+      <div class="ov-header">
+        <div><h1 class="ticker-t">{ticker}</h1>
+          <div class="co-name">{name}</div>
+          <div class="ind-tag">{h14.get('sector','')} · {h14.get('industry','')}</div></div>
+        <div class="ov-right">
+          <div class="rec-badge" style="background:{rc}">{rec}</div>
+          <div class="price-block"><span class="cur-p">{fmt_price(price)}</span>
+            <span class="arr">→</span><span class="tgt-p">{fmt_price(target)}</span>
+            <span class="up-pct" style="color:{rc}">(+{fmt_pct(upside)})</span></div></div>
+      </div>
+      <div class="biz-box"><h3>商业模式</h3><p>{biz}</p></div>
+    </div>"""
+
+def sec_metrics(data):
+    s0 = data.get('step0') or {}; h5 = data.get('h5') or {}
+    h6 = data.get('h6') or {}; h8 = data.get('h8') or {}
+    pe = safe_get(s0, 'valuation', 'ltm_gaap_pe', default=0)
+    mcap = safe_get(s0, 'valuation', 'market_cap_B', default=0)
+    roe = h6.get('roe_pct', 0); fcfy = safe_get(s0, 'valuation', 'fcf_yield_pct', default=0)
+    hc = h8.get('health_class', 'N/A'); ec = h8.get('elite_count', '')
+    hclr = {'ELITE':'#4caf7c','SOUND':'#5a8ec7','FRAGILE':'#d4a84c','DISTRESSED':'#c75050'}.get(hc,'#999')
+    items = [
+        ('LTM PE', f'{fmt_num(pe,1)}x'), ('Market Cap', fmt_B(mcap)), ('ROE', fmt_pct(roe)),
+        ('FCF Yield', fmt_pct(fcfy)),
+        ('Health', f'<span style="color:{hclr}">{hc} {ec}</span>'),
+        ('PE P50 (10yr)', f'{fmt_num(h5.get("pe_p50",0),1)}x'),
+    ]
+    cards = ''.join(f'<div class="m-card"><div class="m-label">{l}</div><div class="m-val">{v}</div></div>' for l,v in items)
+    return f'<div class="metrics-bar">{cards}</div>'
+
+def sec_moat(data):
+    h14 = data.get('h14') or {}
+    moat_dims = h14.get('moat_dimensions', {})
+    ms = h14.get('moat_score', 0); mm = h14.get('moat_max', 100); mg = h14.get('moat_grade', 'N/A')
+    gc = {'ELITE':'#4caf7c','STRONG':'#5a8ec7','MODERATE':'#d4a84c','WEAK':'#c75050'}.get(mg,'#999')
+    dim_info = [
+        ('switching_cost', 'Switching Cost', 'customer lock-in'),
+        ('network_effect', 'Network Effect', 'more users = more value'),
+        ('cost_advantage', 'Cost Advantage', 'structural pricing power'),
+        ('intangible_assets', 'Intangible Assets', 'IP, brand, data, regulatory'),
+        ('scale_economy', 'Scale Economy', 'size-driven cost efficiency'),
+    ]
+    dh = ""
+    for key, label, desc in dim_info:
+        dim = moat_dims.get(key, {}); score = dim.get('score', 0)
+        pct = score/20*100; bc = '#4caf7c' if score >= 15 else '#d4a84c' if score >= 8 else '#c75050'
+        reasoning = dim.get('reasoning', '')
+        # Truncate reasoning to ~200 chars
+        short = reasoning[:250] + ('...' if len(reasoning) > 250 else '')
+        dh += f"""<div class="moat-dim">
+          <div class="moat-dh"><span class="moat-dn">{label}</span><span class="moat-ds">{score}/20</span></div>
+          <div class="moat-dd">{desc}</div>
+          <div class="moat-bar-bg"><div class="moat-bar-f" style="width:{pct}%;background:{bc}"></div></div>
+          <div class="moat-dt">{short}</div></div>"""
+    return f"""<div class="section" id="moat"><h2>Competitive Moat</h2>
+      <div class="moat-sum"><span>Total: <strong>{ms}/{mm}</strong></span><span class="moat-gr" style="color:{gc}">{mg}</span></div>{dh}</div>"""
+
+def sec_pros_cons(data):
+    h14 = data.get('h14') or {}
+    def fmt_items(items, icon, color):
+        h = ""
+        for it in items:
+            h += f"""<div class="pc-card" style="border-left:4px solid {color}">
+              <div class="pc-title">{icon} {it.get('title','')}</div>
+              <div class="pc-body">
+                <p><strong>Evidence:</strong> {fmt_inline(it.get('evidence',''))}</p>
+                <p><strong>Peer:</strong> {fmt_inline(it.get('peer_comparison',''))}</p>
+                <p><strong>Financial Impact:</strong> {fmt_inline(it.get('financial_transmission',''))}</p>
+              </div></div>"""
+        return h
+    ph = fmt_items(h14.get('pros',[]), '+', '#4caf7c')
+    ch = fmt_items(h14.get('cons',[]), '−', '#c75050')
+    return f"""<div class="section" id="pros-cons"><h2>Investment Thesis</h2>
+      <div class="pc-grid"><div class="pc-col"><h3 class="pros-h">Strengths</h3>{ph}</div>
+      <div class="pc-col"><h3 class="cons-h">Risks</h3>{ch}</div></div></div>"""
+
+def sec_pe_channel(data):
+    h5 = data.get('h5') or {}; s0 = data.get('step0') or {}
+    cpe = safe_get(s0, 'valuation', 'ltm_gaap_pe', default=0)
+    ps = [(('Current', cpe, True))] + [(f'P{p}', h5.get(f'pe_p{p}', 0), False) for p in [10,25,50,75,90]]
+    items = ''.join(f'<div class="pe-it"><span class="pe-lb">{l}</span><span class="pe-vl{" hl" if hl else ""}">{fmt_num(v,1)}x</span></div>' for l,v,hl in ps)
+    gng = h5.get('gaap_nongaap_ratio_5yr_median', 1.0)
+    return f"""<div class="pe-ch"><h4>PE Percentile Channel (10yr)</h4><div class="pe-grid">{items}</div>
+      <div class="pe-gng">GAAP/Non-GAAP Ratio (5yr median): <strong>{fmt_num(gng,3)}</strong></div></div>"""
+
+def sec_is(data):
+    headers, rows, _ = build_is_table(data)
+    tbl = render_table(headers, rows, "is-table")
+    analysis = md_to_html(data.get('step5_md', ''))
+    return f"""<div class="section" id="is"><h2>Income Statement</h2>
+      <div class="tbl-note">Historical (10yr) + LTM + Forecast (5yr Base Case)</div>{tbl}
+      <div class="analysis-prose">{analysis}</div></div>"""
+
+def sec_bs(data):
+    headers, rows = build_bs_table(data)
+    tbl = render_table(headers, rows, "bs-table")
+    h6 = data.get('h6') or {}
+    ratios = [('ROE', fmt_pct(h6.get('roe_pct'))), ('ROA', fmt_pct(h6.get('roa_pct'))),
+              ('ROIC', fmt_pct(h6.get('roic_pct'))), ('D/E', fmt_num(h6.get('debt_equity'))),
+              ('Int. Coverage', f"{fmt_num(h6.get('interest_coverage'),1)}x"),
+              ('Net Debt', fmt_B(h6.get('net_debt_B')))]
+    rh = ''.join(f'<div class="r-item"><span class="r-lb">{l}</span><span class="r-val">{v}</span></div>' for l,v in ratios)
+    analysis = md_to_html(data.get('step6_md', ''))
+    return f"""<div class="section" id="bs"><h2>Balance Sheet</h2>
+      <div class="tbl-note">Latest column = most recent quarter snapshot (not TTM)</div>{tbl}
+      <div class="ratio-grid">{rh}</div>
+      <div class="analysis-prose">{analysis}</div></div>"""
+
+def sec_cf(data):
+    headers, rows, _ = build_cf_table(data)
+    tbl = render_table(headers, rows, "cf-table")
+    analysis = md_to_html(data.get('step7_md', ''))
+    return f"""<div class="section" id="cf"><h2>Cash Flow Statement</h2>
+      <div class="tbl-note">FCF = OCF - CapEx | Strict FCF = FCF - SBC | Buyback & Dividends forecast included</div>{tbl}
+      <div class="analysis-prose">{analysis}</div></div>"""
+
+def sec_consensus(data):
+    h912 = data.get('h912') or {}
+    cc = h912.get('consensus_comparison', {})
+    guidance = h912.get('management_guidance_referenced', [])
+    if not cc: return ""
+    # Extract year pairs dynamically
+    pairs = []
+    for key in sorted(cc.keys()):
+        m = re.match(r'fy(\d+)_our_eps', key)
+        if m:
+            yr = m.group(1)
+            our = cc.get(f'fy{yr}_our_eps', 0)
+            cons = cc.get(f'fy{yr}_consensus_eps', 0)
+            diff_pct = ((our - cons) / cons * 100) if cons else 0
+            pairs.append((f'FY20{yr}E', our, cons, diff_pct))
+    note = cc.get('note', '')
+    tbl = '<table class="data-table"><thead><tr><th class="row-label-th"></th>'
+    for yr, _, _, _ in pairs: tbl += f'<th>{yr}</th>'
+    tbl += '</tr></thead><tbody>'
+    tbl += '<tr><td class="row-label">Our EPS Estimate</td>' + ''.join(f'<td><strong>{fmt_eps(o)}</strong></td>' for _, o, _, _ in pairs) + '</tr>'
+    tbl += '<tr class="zebra"><td class="row-label">Consensus EPS</td>' + ''.join(f'<td>{fmt_eps(c)}</td>' for _, _, c, _ in pairs) + '</tr>'
+    tbl += '<tr class="highlight-row"><td class="row-label">Difference</td>' + ''.join(f'<td style="color:{"var(--green)" if d>0 else "var(--red)"}">{"+" if d>0 else ""}{d:.1f}%</td>' for _, _, _, d in pairs) + '</tr>'
+    tbl += '</tbody></table>'
+    note_html = f'<p class="cons-note">{fmt_inline(note)}</p>' if note else ''
+    guid_html = ''
+    if guidance:
+        guid_html = '<div class="guid-box"><h4>Management Guidance Referenced</h4><ul>'
+        for g in guidance: guid_html += f'<li>{fmt_inline(g)}</li>'
+        guid_html += '</ul></div>'
+    return f"""<div class="section" id="consensus"><h2>Our Estimates vs Consensus</h2>
+      {tbl}{note_html}{guid_html}</div>"""
+
+def sec_health(data):
+    h8 = data.get('h8') or {}; hc = h8.get('health_class', 'N/A')
+    ec = h8.get('elite_count', ''); pillars = h8.get('pillar_ratings', {})
+    hclr = {'ELITE':'#4caf7c','SOUND':'#5a8ec7','FRAGILE':'#d4a84c','DISTRESSED':'#c75050'}.get(hc,'#999')
+    plbls = {'earnings_quality':'Earnings Quality','cash_flow':'Cash Flow','leverage':'Leverage',
+             'capital_efficiency':'Capital Efficiency','growth_momentum':'Growth Momentum',
+             'capital_return':'Capital Return','report_consistency':'Report Consistency'}
+    ph = ""
+    for k, l in plbls.items():
+        r = pillars.get(k, 'N/A')
+        c = {'ELITE':'#4caf7c','SOUND':'#5a8ec7','FRAGILE':'#d4a84c','DISTRESSED':'#c75050'}.get(r,'#999')
+        ph += f'<div class="pillar"><span class="p-nm">{l}</span><span class="p-rt" style="color:{c}">{r}</span></div>'
+    analysis = md_to_html(data.get('step8_md', ''))
+    return f"""<div class="section" id="health"><h2>Financial Health</h2>
+      <div class="health-hdr"><div class="health-bdg" style="background:{hclr}">{hc}</div>
+        <div class="health-sc">{ec} pillars at ELITE</div></div>
+      <div class="pillar-grid">{ph}</div>
+      <div class="analysis-prose">{analysis}</div></div>"""
+
+def sec_valuation(data):
+    h1316 = data.get('h1316') or {}; h13pre = data.get('h13pre') or {}
+    vo = data.get('valuation') or {}; s0 = data.get('step0') or {}
+    active = h1316.get('active_models', []); excluded = h1316.get('excluded_models', [])
+    mp = h1316.get('model_prices', {}); blended = h1316.get('blended_target', 0)
+    upside = h1316.get('blended_vs_current_pct', 0); conf = h1316.get('model_confidence', 'N/A')
+    wts = h1316.get('weights_used', {})
+
+    models_html = ""
+
+    # PE Model
+    if 'PE' in active:
+        pe_d = safe_get(vo, 'models', 'PE') or {}
+        pe_yrs = safe_get(pe_d, 'per_year') or {}
+        pe_tbl = '<table class="model-table"><thead><tr><th>Year</th><th>Non-GAAP EPS</th><th>Target PE</th><th>Target Price</th><th>vs Current</th></tr></thead><tbody>'
+        sorted_yrs = sorted(pe_yrs.keys())
+        for idx, yr in enumerate(sorted_yrs):
+            yd = pe_yrs[yr]; rc = ' class="fy1-row"' if idx==0 else (' class="fy5-row"' if idx==len(sorted_yrs)-1 else '')
+            yr_display = fc_label(data, yr)
+            pe_tbl += f'<tr{rc}><td>{yr_display}</td><td>{fmt_eps(yd.get("nongaap_eps"))}</td><td>{fmt_num(yd.get("target_pe_nongaap"),1)}x</td><td>{fmt_price(yd.get("nongaap_target"))}</td><td>+{fmt_pct(yd.get("vs_current_pct"))}</td></tr>'
+        pe_tbl += '</tbody></table>'
+        models_html += f"""<div class="model-card">
+          <div class="model-hdr"><span class="model-nm">PE Model</span><span class="model-wt">Weight: {wts.get('PE',0)*100:.0f}%</span><span class="model-tgt">{fmt_price(mp.get('PE'))}</span></div>
+          <div class="model-meta">Dual-Path Divergence: {safe_get(pe_d,'avg_divergence_pct',default=0):.1f}% | Verdict: {safe_get(pe_d,'dual_path_verdict',default='N/A')}</div>
+          {pe_tbl}</div>"""
+
+    # EV/EBITDA — 5-year table
+    if 'EV_EBITDA' in active:
+        ev_d = safe_get(vo, 'models', 'EV_EBITDA') or {}
+        ev_py = ev_d.get('per_year') or {}
+        # Fallback: if no per_year, build from near_term/terminal (old format)
+        if not ev_py:
+            for lbl in ['near_term', 'terminal']:
+                yd = ev_d.get(lbl, {})
+                if yd.get('year'): ev_py[yd['year']] = yd
+        ev_tbl = '<table class="model-table"><thead><tr><th>Year</th><th>EBITDA</th><th>Multiple</th><th>Target EV</th><th>Equity/Share</th></tr></thead><tbody>'
+        sorted_ev = sorted(ev_py.keys())
+        for idx, yr in enumerate(sorted_ev):
+            yd = ev_py[yr]; rc = ' class="fy1-row"' if idx==0 else (' class="fy5-row"' if idx==len(sorted_ev)-1 else '')
+            ev_tbl += f'<tr{rc}><td>{fc_label(data, yr)}</td><td>{fmt_B(yd.get("ebitda_B"))}</td><td>{yd.get("target_multiple",0):.1f}x</td><td>{fmt_B(yd.get("target_ev_B"))}</td><td>{fmt_price(yd.get("per_share"))}</td></tr>'
+        ev_tbl += '</tbody></table>'
+        models_html += f"""<div class="model-card">
+          <div class="model-hdr"><span class="model-nm">EV/EBITDA Model</span><span class="model-wt">Weight: {wts.get('EV_EBITDA',0)*100:.0f}%</span><span class="model-tgt">{fmt_price(mp.get('EV_EBITDA'))}</span></div>
+          {ev_tbl}</div>"""
+
+    # DCF — active or excluded
+    dcf_d = safe_get(vo, 'models', 'DCF') or {}
+    if 'DCF' in active and dcf_d:
+        dcf_tbl = '<table class="model-table"><thead><tr><th>Year</th><th>FCF ($M)</th><th>PV ($M)</th></tr></thead><tbody>'
+        for i, fcf in enumerate(dcf_d.get('fcf_projections', [])):
+            yr_label = fc_label(data, f'FY+{i+1}E') if i < 5 else f'Year {i+1}'
+            pv = dcf_d.get('pv_projections', [None]*10)
+            pv_val = pv[i] if i < len(pv) else None
+            rc = ' class="fy1-row"' if i==0 else (' class="fy5-row"' if i==4 else '')
+            dcf_tbl += f'<tr{rc}><td>{yr_label}</td><td>{fmt_M(fcf*1e6) if fcf else "—"}</td><td>{fmt_M(pv_val*1e6) if pv_val else "—"}</td></tr>'
+        dcf_tbl += '</tbody></table>'
+        tv_pct = dcf_d.get('terminal_value_pct', 0)
+        models_html += f"""<div class="model-card">
+          <div class="model-hdr"><span class="model-nm">DCF Model</span><span class="model-wt">Weight: {wts.get('DCF',0)*100:.0f}%</span><span class="model-tgt">{fmt_price(mp.get('DCF'))}</span></div>
+          <div class="model-meta">WACC: {dcf_d.get('wacc_pct',0):.1f}% | Terminal Growth: {dcf_d.get('terminal_growth_pct',0):.1f}% | TV as % of EV: {tv_pct:.0f}%</div>
+          {dcf_tbl}</div>"""
+    elif 'DCF' in excluded:
+        dcf_note = h13pre.get('dcf_reference_note', 'DCF excluded for this company type.')
+        models_html += f"""<div class="model-card strat-iso">
+          <div class="model-hdr"><span class="model-nm">DCF Model</span><span class="iso-badge">STRATEGIC ISOLATION</span></div>
+          <div class="iso-body"><p class="iso-reason">{dcf_note}</p></div></div>"""
+
+    # Generic excluded models (non-DCF)
+    for ex_model in excluded:
+        if ex_model == 'DCF': continue
+        models_html += f"""<div class="model-card strat-iso">
+          <div class="model-hdr"><span class="model-nm">{ex_model} Model</span><span class="iso-badge">EXCLUDED</span></div>
+          <div class="iso-body"><p class="iso-note">Excluded from blend per company type routing.</p></div></div>"""
+
+    # EV/Revenue — 5-year table
+    if 'EV_Revenue' in active:
+        evr_d = safe_get(vo, 'models', 'EV_Revenue') or {}
+        evr_py = evr_d.get('per_year') or {}
+        if not evr_py:
+            for lbl in ['near_term', 'mid_term', 'terminal']:
+                yd = evr_d.get(lbl, {})
+                if yd.get('year'): evr_py[yd['year']] = yd
+        evr_tbl = '<table class="model-table"><thead><tr><th>Year</th><th>Revenue</th><th>Multiple</th><th>Target EV</th><th>Equity/Share</th></tr></thead><tbody>'
+        sorted_evr = sorted(evr_py.keys())
+        for idx, yr in enumerate(sorted_evr):
+            yd = evr_py[yr]; rc = ' class="fy1-row"' if idx==0 else (' class="fy5-row"' if idx==len(sorted_evr)-1 else '')
+            evr_tbl += f'<tr{rc}><td>{fc_label(data, yr)}</td><td>{fmt_B(yd.get("revenue_B"))}</td><td>{yd.get("target_multiple",0):.1f}x</td><td>{fmt_B(yd.get("target_ev_B"))}</td><td>{fmt_price(yd.get("per_share"))}</td></tr>'
+        evr_tbl += '</tbody></table>'
+        models_html += f"""<div class="model-card">
+          <div class="model-hdr"><span class="model-nm">EV/Revenue Model</span><span class="model-wt">Weight: {wts.get('EV_Revenue',0)*100:.0f}%</span><span class="model-tgt">{fmt_price(mp.get('EV_Revenue'))}</span></div>
+          {evr_tbl}</div>"""
+
+    # DDM
+    if 'DDM' in active:
+        ddm_d = safe_get(vo, 'models', 'DDM') or {}
+        models_html += f"""<div class="model-card">
+          <div class="model-hdr"><span class="model-nm">DDM Model</span><span class="model-wt">Weight: {wts.get('DDM',0)*100:.0f}%</span><span class="model-tgt">{fmt_price(mp.get('DDM'))}</span></div>
+          <div class="model-meta">Div Yield: {safe_get(ddm_d,'dividend_yield_pct',default=0):.1f}% | Div Growth: {safe_get(ddm_d,'dividend_growth_pct',default=0):.1f}%</div></div>"""
+
+    # Blended
+    cc = {'HIGH':'#4caf7c','MODERATE':'#d4a84c','LOW':'#d4a84c','VERY LOW':'#c75050'}.get(conf,'#999')
+    blended_html = f"""<div class="blended-sum">
+      <div class="bl-tgt"><div class="bl-label">Blended 12-Month Target</div>
+        <div class="bl-price">{fmt_price(blended)}</div>
+        <div class="bl-up" style="color:#00c853">+{fmt_pct(upside)} upside</div></div>
+      <div class="bl-meta"><span>Confidence: <strong style="color:{cc}">{conf}</strong></span>
+        <span>Variance: {fmt_pct(h1316.get('model_variance_pct'))}</span>
+        <span>PEG: {fmt_num(h1316.get('peg_ratio'))}</span></div></div>"""
+
+    # Sanity Gates
+    gates = safe_get(vo, 'sanity_gates', 'gates') or []
+    gh = '<div class="gates-grid">'
+    for g in gates:
+        sc = '#4caf7c' if g.get('result')=='PASS' else '#c75050'
+        gh += f'<div class="gate-it"><span class="gate-st" style="color:{sc}">{g.get("result","")}</span><span class="gate-nm">{g.get("name","")}</span><span class="gate-vl">{g.get("value","")}</span></div>'
+    gh += '</div>'
+
+    interp = md_to_html(data.get('step15_md', ''))
+
+    return f"""<div class="section" id="valuation"><h2>Valuation</h2>
+      <div class="val-method">Method: {' + '.join(f'{m} {wts.get(m,0)*100:.0f}%' for m in active)}{f' | Excluded: {", ".join(excluded)}' if excluded else ''}</div>
+      {models_html}{blended_html}
+      <h3>Sanity Gates ({safe_get(vo,"sanity_gates","overall",default="N/A")})</h3>{gh}
+      <h3>Model Interpretation</h3><div class="analysis-prose">{interp}</div></div>"""
+
+def sec_industry(data):
+    h13pre = data.get('h13pre') or {}
+    analysis = md_to_html(data.get('step14_md', ''))
+    ct = h13pre.get('company_type_label', '')
+    return f"""<div class="section" id="industry"><h2>Industry Analysis: {ct}</h2>
+      <details class="industry-detail"><summary>展开行业分析详情 ▶</summary>
+      <div class="analysis-prose">{analysis}</div></details></div>"""
+
+def sec_scenarios(data):
+    h17 = data.get('h17') or {}
+    rec = h17.get('recommendation', 'N/A'); exp_r = h17.get('expected_annual_return_pct', 0)
+    rr = h17.get('risk_reward_ratio', 0); scenarios = h17.get('scenarios', {})
+    rc = {'BUY':'#4caf7c','HOLD':'#d4a84c','SELL':'#c75050'}.get(rec,'#999')
+
+    stbl = '<table class="scenario-tbl"><thead><tr><th>Scenario</th><th>Prob.</th><th>FY+5 EPS</th><th>PE</th><th>5yr Target</th><th>Dividend</th><th>Total Return</th><th>Annualized</th></tr></thead><tbody>'
+    for key, label, color in [('bull','Bull','#4caf7c'),('base','Base','#5a8ec7'),('bear','Bear','#d4a84c')]:
+        s = scenarios.get(key, {})
+        stbl += f'<tr style="border-left:4px solid {color}"><td><strong style="color:{color}">{label}</strong></td><td>{s.get("prob","")}%</td><td>{fmt_eps(s.get("fy5_nongaap_eps") or s.get("fy5_gaap_eps"))}</td><td>{fmt_num(s.get("fy5_pe"),1)}x</td><td>{fmt_price(s.get("target"))}</td><td>{fmt_price(s.get("dividend_5yr_cumulative"))}</td><td>{fmt_pct(s.get("total_return_pct"))}</td><td><strong>{fmt_pct(s.get("annualized_pct"))}</strong></td></tr>'
+    stbl += '</tbody></table>'
+
+    thesis = truncate_text(h17.get('key_thesis', ''), 350)
+    risk = truncate_text(h17.get('primary_risk', ''), 350)
+    catalyst = truncate_text(h17.get('catalyst_timeline', ''), 350)
+    return f"""<div class="section" id="scenarios"><h2>Scenario Analysis & Recommendation</h2>
+      <div class="rec-sum"><div class="rec-big" style="color:{rc}">{rec}</div>
+        <div class="rec-det"><span>Expected Annual Return: <strong>{fmt_pct(exp_r)}</strong></span>
+          <span>Risk/Reward: <strong>{fmt_num(rr)}:1</strong></span></div></div>
+      {stbl}
+      <div class="box-thesis"><h4>Investment Thesis</h4><p>{fmt_inline(thesis)}</p></div>
+      <div class="box-risk"><h4>Primary Risk</h4><p>{fmt_inline(risk)}</p></div>
+      <div class="box-cat"><h4>Catalyst Timeline</h4><p>{fmt_inline(catalyst)}</p></div></div>"""
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+# CSS
+# ═══════════════════════════════════════════════════════════════════════════
+
+CSS = """
+/* ═══ BLACK-GOLD INVESTMENT BANK THEME ═══
+   Design: Pure black base → charcoal cards → gold accents
+   Contrast ratio: bg(#0a0a0a) → card(#161616) → card2(#1e1e1e) = clear 3-layer depth
+   Colors: Muted institutional tones, not gaming/crypto neon */
+
+:root{
+  --bg:#f4f2ed;         /* warm parchment — light, easy on eyes */
+  --card:#ffffff;       /* white card — clean separation */
+  --card2:#f8f6f1;      /* inner card / table header — subtle cream */
+  --bdr:#e0ddd6;        /* warm border */
+  --bdr2:#ccc9c0;       /* stronger border for emphasis */
+  --text:#2c2a26;       /* dark warm charcoal — primary text */
+  --dim:#6b6860;        /* muted brown-gray — secondary text */
+  --gold:#8b7332;       /* darker institutional gold — headers */
+  --gold-dim:#a8924a;   /* lighter gold for accents */
+  --green:#2e7d54;      /* deep institutional green */
+  --red:#a63d3d;        /* deep institutional red */
+  --yellow:#8b7332;     /* warm amber = same as gold */
+  --blue:#3a6d9e;       /* steel blue */
+  --fy1-bg:rgba(58,109,158,.08);
+  --fy1-bdr:#3a6d9e;
+  --fy5-bg:rgba(120,90,160,.08);
+  --fy5-bdr:#785aa0;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:var(--bg);color:var(--text);
+  font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,sans-serif;
+  font-size:15px;line-height:1.65;padding:32px 24px;max-width:1400px;margin:0 auto}
+
+/* ── Sections ── */
+.section{background:var(--card);border-radius:8px;padding:28px 32px;margin-bottom:28px;border:1px solid var(--bdr)}
+.section h2{color:var(--gold);font-size:18px;margin-bottom:18px;border-bottom:1px solid var(--gold-dim);padding-bottom:10px;
+  font-weight:600;letter-spacing:.5px;text-transform:uppercase}
+.section h3{color:var(--gold);font-size:15px;margin:22px 0 10px;font-weight:600}
+
+/* ── Overview ── */
+.ov-header{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:24px}
+.ticker-t{font-size:38px;color:#1a1816;font-weight:800;letter-spacing:3px}
+.co-name{font-size:17px;color:var(--dim);margin-top:4px;font-weight:300}
+.ind-tag{font-size:12px;color:var(--gold);margin-top:6px;letter-spacing:.5px}
+.ov-right{text-align:right}
+.rec-badge{display:inline-block;padding:6px 28px;border-radius:4px;font-weight:700;font-size:16px;color:#fff;margin-bottom:10px;letter-spacing:1px}
+.price-block{font-size:16px}.cur-p{color:var(--dim)}.arr{color:var(--gold-dim);margin:0 10px}
+.tgt-p{color:#1a1816;font-weight:700}.up-pct{font-weight:700;margin-left:6px}
+.biz-box{background:var(--card2);padding:18px 22px;border-radius:6px;border-left:3px solid var(--gold-dim)}
+.biz-box h3{color:var(--gold);font-size:13px;margin-bottom:8px;text-transform:uppercase;letter-spacing:.5px}
+.biz-box p{color:var(--text);font-size:14px;line-height:1.75}
+
+/* ── Metrics Bar ── */
+.metrics-bar{display:grid;grid-template-columns:repeat(6,1fr);gap:14px;margin-bottom:28px}
+.m-card{background:var(--card);padding:18px 12px;border-radius:6px;text-align:center;border:1px solid var(--bdr);
+  transition:border-color .2s}
+.m-card:hover{border-color:var(--gold-dim)}
+.m-label{font-size:10px;color:var(--dim);text-transform:uppercase;letter-spacing:1.2px;font-weight:500}
+.m-val{font-size:20px;font-weight:700;color:#1a1816;margin-top:6px}
+
+/* ── Tables — THE CORE FIX ── */
+.table-wrapper{overflow-x:auto;margin:14px 0}
+.tbl-note{font-size:11px;color:var(--dim);margin-bottom:10px;font-style:italic;letter-spacing:.3px}
+.data-table{width:100%;border-collapse:collapse;font-size:13px;white-space:nowrap;
+  font-variant-numeric:tabular-nums}  /* tabular nums for column alignment */
+.data-table th{background:var(--card2);padding:10px 14px;text-align:right;color:var(--gold);
+  font-weight:600;font-size:12px;letter-spacing:.3px;border-bottom:2px solid var(--bdr2);position:sticky;top:0}
+.data-table th:first-child{text-align:left}
+.data-table td{padding:9px 14px;text-align:right;border-bottom:1px solid var(--bdr);color:var(--text)}
+.data-table td.row-label{text-align:left;font-weight:600;color:var(--text);min-width:170px;font-size:13px}
+/* Zebra striping — visual breathing for dense tables */
+.data-table tr.zebra td{background:rgba(0,0,0,.02)}
+.data-table tr:hover td{background:rgba(139,115,50,.06)}
+.data-table tr.sub-row td.row-label{padding-left:26px;font-weight:400;color:var(--dim);font-size:12px}
+.data-table tr.margin-row td{color:var(--dim);font-size:12px;font-style:italic}
+.data-table tr.highlight-row td{background:rgba(46,125,84,.08);font-weight:600;color:var(--text)}
+/* Forecast column: gold header, subtle tint */
+.data-table th.fc-col{color:var(--gold);font-style:italic}
+.data-table th.fy1-col{background:var(--fy1-bg);border-bottom:2px solid var(--fy1-bdr);font-style:normal;font-weight:700}
+.data-table th.fy5-col{background:var(--fy5-bg);border-bottom:2px solid var(--fy5-bdr);font-style:normal;font-weight:700}
+.data-table th.ltm-col{background:rgba(139,115,50,.08);color:var(--gold)}
+.data-table td.fy1-cell{background:var(--fy1-bg);font-weight:600}
+.data-table td.fy5-cell{background:var(--fy5-bg);font-weight:600}
+.data-table td.ltm-cell{background:rgba(139,115,50,.05)}
+.data-table td.fc-cell{background:rgba(120,90,160,.04)}
+/* Model tables */
+.model-table tr.fy1-row td{background:var(--fy1-bg);font-weight:600}
+.model-table tr.fy5-row td{background:var(--fy5-bg);font-weight:600}
+
+/* ── Moat ── */
+.moat-sum{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px;padding:14px 18px;
+  background:var(--card2);border-radius:6px;border:1px solid var(--bdr)}
+.moat-gr{font-size:20px;font-weight:700}
+.moat-dim{margin-bottom:14px;padding:14px 18px;background:var(--card2);border-radius:6px;border:1px solid var(--bdr)}
+.moat-dh{display:flex;justify-content:space-between;margin-bottom:6px}
+.moat-dn{font-weight:600;font-size:14px;color:var(--text)}.moat-ds{font-weight:700;color:var(--gold)}
+.moat-dd{font-size:11px;color:var(--dim);margin-bottom:10px;text-transform:uppercase;letter-spacing:.3px}
+.moat-bar-bg{height:4px;background:var(--bdr);border-radius:2px;overflow:hidden}
+.moat-bar-f{height:100%;border-radius:2px}
+.moat-dt{font-size:12px;color:var(--dim);margin-top:10px;line-height:1.6}
+
+/* ── Pros/Cons ── */
+.pc-grid{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+.pros-h{color:var(--green)!important}.cons-h{color:var(--red)!important}
+.pc-card{background:var(--card2);padding:18px;border-radius:6px;margin-bottom:14px;border:1px solid var(--bdr)}
+.pc-title{font-weight:700;font-size:14px;margin-bottom:10px;color:#1a1816}
+.pc-body p{font-size:14px;margin-bottom:8px;color:var(--dim);line-height:1.7}
+.pc-body strong{color:var(--text)}
+
+/* ── Ratios ── */
+.ratio-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin:18px 0}
+.r-item{background:var(--card2);padding:14px;border-radius:6px;text-align:center;border:1px solid var(--bdr)}
+.r-lb{display:block;font-size:10px;color:var(--dim);text-transform:uppercase;letter-spacing:1px}
+.r-val{display:block;font-size:18px;font-weight:700;color:#1a1816;margin-top:6px}
+
+/* ── Health ── */
+.health-hdr{display:flex;align-items:center;gap:18px;margin-bottom:18px}
+.health-bdg{padding:8px 28px;border-radius:4px;font-weight:700;font-size:15px;color:#fff;letter-spacing:1px}
+.health-sc{font-size:14px;color:var(--dim)}
+.pillar-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:18px}
+.pillar{display:flex;justify-content:space-between;padding:12px 16px;background:var(--card2);border-radius:4px;border:1px solid var(--bdr)}
+.p-nm{font-size:13px;color:var(--dim)}.p-rt{font-size:13px;font-weight:700}
+
+/* ── Valuation ── */
+.val-method{font-size:12px;color:var(--dim);margin-bottom:18px;padding:10px 14px;background:var(--card2);
+  border-radius:4px;border:1px solid var(--bdr);letter-spacing:.3px}
+.model-card{background:var(--card2);border-radius:8px;padding:22px;margin-bottom:18px;border:1px solid var(--bdr)}
+.model-hdr{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+.model-nm{font-size:16px;font-weight:700;color:#1a1816}
+.model-wt{font-size:12px;color:var(--dim);letter-spacing:.3px}
+.model-tgt{font-size:22px;font-weight:700;color:var(--gold)}
+.model-meta{font-size:12px;color:var(--dim);margin-bottom:14px}
+.model-table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+.model-table th{text-align:right;padding:9px 12px;color:var(--gold);border-bottom:1px solid var(--bdr2);font-weight:600;font-size:12px}
+.model-table th:first-child{text-align:left}
+.model-table td{padding:9px 12px;text-align:right;border-bottom:1px solid var(--bdr)}
+.model-table td:first-child{text-align:left}
+
+/* ── Strategic Isolation ── */
+.strat-iso{border:1px solid var(--gold-dim);background:rgba(168,146,74,.06)}
+.iso-badge{background:linear-gradient(135deg,var(--gold-dim),var(--gold));color:#fff;padding:4px 14px;
+  border-radius:3px;font-size:10px;font-weight:800;letter-spacing:1.5px;text-transform:uppercase}
+.iso-body{padding:10px 0}.iso-reason{font-size:13px;color:var(--text);margin-bottom:8px;line-height:1.6}
+.iso-note{font-size:12px;color:var(--dim);font-style:italic}
+
+/* ── Blended ── */
+.blended-sum{background:var(--card2);border-radius:8px;padding:28px;margin:22px 0;text-align:center;
+  border:1px solid var(--gold-dim);position:relative}
+.blended-sum::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;
+  background:linear-gradient(90deg,transparent,var(--gold-dim),transparent)}
+.bl-label{font-size:12px;color:var(--dim);margin-bottom:6px;text-transform:uppercase;letter-spacing:1px}
+.bl-price{font-size:40px;font-weight:800;color:#1a1816}
+.bl-up{font-size:18px;font-weight:700;margin-top:6px}
+.bl-meta{display:flex;justify-content:center;gap:28px;margin-top:14px;font-size:13px;color:var(--dim)}
+
+/* ── Gates ── */
+.gates-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:14px 0}
+.gate-it{display:flex;align-items:center;gap:10px;padding:10px 14px;background:var(--card2);
+  border-radius:4px;font-size:12px;border:1px solid var(--bdr)}
+.gate-st{font-weight:700;min-width:38px}.gate-nm{color:var(--text)}.gate-vl{color:var(--dim);margin-left:auto;font-size:11px}
+
+/* ── Scenarios ── */
+.rec-sum{display:flex;align-items:center;gap:28px;margin-bottom:22px}
+.rec-big{font-size:34px;font-weight:800}
+.rec-det{display:flex;flex-direction:column;gap:6px;font-size:14px;color:var(--dim)}
+.scenario-tbl{width:100%;border-collapse:collapse;font-size:13px;margin:18px 0;font-variant-numeric:tabular-nums}
+.scenario-tbl th{background:var(--card2);padding:11px 14px;text-align:right;color:var(--gold);
+  border-bottom:2px solid var(--bdr2);font-size:12px;font-weight:600}
+.scenario-tbl th:first-child{text-align:left}
+.scenario-tbl td{padding:11px 14px;text-align:right;border-bottom:1px solid var(--bdr)}
+.scenario-tbl td:first-child{text-align:left}
+.box-thesis,.box-risk,.box-cat{padding:18px 22px;border-radius:6px;margin-top:14px}
+.box-thesis{background:rgba(46,125,84,.06);border-left:3px solid var(--green)}
+.box-risk{background:rgba(166,61,61,.06);border-left:3px solid var(--red)}
+.box-cat{background:rgba(58,109,158,.06);border-left:3px solid var(--blue)}
+.box-thesis h4,.box-risk h4,.box-cat h4{font-size:13px;margin-bottom:8px;color:var(--text);text-transform:uppercase;letter-spacing:.3px}
+.box-thesis p,.box-risk p,.box-cat p{font-size:13px;color:var(--dim);line-height:1.7}
+
+/* ── PE Channel ── */
+.pe-ch{background:var(--card2);padding:18px;border-radius:6px;margin:18px 0;border:1px solid var(--bdr)}
+.pe-ch h4{color:var(--gold);font-size:13px;margin-bottom:14px;text-transform:uppercase;letter-spacing:.5px}
+.pe-grid{display:flex;gap:20px;justify-content:center;flex-wrap:wrap}
+.pe-it{text-align:center;min-width:60px}.pe-lb{display:block;font-size:10px;color:var(--dim);text-transform:uppercase;letter-spacing:1px}
+.pe-vl{display:block;font-size:18px;font-weight:700;color:var(--text);margin-top:4px}
+.pe-vl.hl{color:var(--gold);font-size:22px}
+.pe-gng{text-align:center;margin-top:12px;font-size:12px;color:var(--dim)}
+
+/* ── Analysis Prose ── */
+.analysis-prose{font-size:14px;line-height:1.8;color:var(--dim);margin-top:18px;padding-top:18px;border-top:1px solid var(--bdr)}
+.analysis-prose h4{color:var(--gold);margin:18px 0 8px;font-size:14px;font-weight:600}
+.analysis-prose h5{color:var(--text);margin:14px 0 6px;font-size:13px;font-weight:600}
+.analysis-prose p{margin-bottom:12px}
+.analysis-prose strong{color:var(--text)}
+.analysis-prose ul{margin:8px 0 8px 20px}.analysis-prose li{margin-bottom:8px}
+.analysis-prose code{background:var(--card2);padding:2px 6px;border-radius:3px;font-size:12px;color:var(--gold)}
+.cons-note{font-size:13px;color:var(--dim);margin-top:14px;line-height:1.6;font-style:italic}
+.guid-box{background:var(--card2);padding:16px 20px;border-radius:6px;margin-top:16px;border:1px solid var(--bdr)}
+.guid-box h4{font-size:12px;color:var(--gold);text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px}
+.guid-box ul{margin:0 0 0 16px}.guid-box li{font-size:13px;color:var(--dim);margin-bottom:6px;line-height:1.5}
+.industry-detail summary{cursor:pointer;font-size:14px;color:var(--gold);font-weight:600;padding:8px 0;user-select:none}
+.industry-detail summary:hover{color:var(--gold-dim)}
+.industry-detail[open] summary{margin-bottom:10px}
+
+.report-footer{text-align:center;padding:28px;color:var(--dim);font-size:11px;letter-spacing:.5px;
+  border-top:1px solid var(--bdr);margin-top:16px}
+
+@media(max-width:900px){.metrics-bar{grid-template-columns:repeat(3,1fr)}.pc-grid{grid-template-columns:1fr}
+.ratio-grid{grid-template-columns:repeat(3,1fr)}.pillar-grid{grid-template-columns:repeat(2,1fr)}.gates-grid{grid-template-columns:1fr}}
+"""
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+# Main Assembly
+# ═══════════════════════════════════════════════════════════════════════════
+
+def generate_report(data):
+    ticker = data['ticker']
+    now = datetime.now().strftime('%Y-%m-%d %H:%M')
+    ltm_date = safe_get(data, 'step0', '_meta', 'ltm_end_date', default='N/A')
+
+    sections = [
+        sec_overview(data), sec_metrics(data), sec_moat(data), sec_pros_cons(data),
+        sec_pe_channel(data), sec_is(data), sec_bs(data), sec_cf(data), sec_consensus(data), sec_health(data),
+        sec_valuation(data), sec_industry(data), sec_scenarios(data),
+    ]
+
+    return f"""<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>{ticker} Valuation Report</title>
+<style>{CSS}</style>
+</head>
+<body>
+{''.join(sections)}
+<div class="report-footer">Generated: {now} | Stock Valuation Pro v8.0 | Data as of {ltm_date}</div>
+</body></html>"""
+
+
+def main():
+    parser = argparse.ArgumentParser(description='Generate stock valuation HTML report')
+    parser.add_argument('ticker', help='Stock ticker symbol')
+    parser.add_argument('--out', help='Output file path')
+    args = parser.parse_args()
+
+    ticker = args.ticker.upper()
+    cache_dir = os.path.join(PROJECT_ROOT, 'cache', ticker)
+    if not os.path.isdir(cache_dir):
+        print(f"ERROR: cache/{ticker}/ not found"); sys.exit(1)
+
+    print(f"Loading data for {ticker}...")
+    data = load_all_data(cache_dir, ticker)
+
+    missing = []
+    for key, fname in [('step0','step0_data.json'),('h14','handoff_step1_4.json'),('is_raw','income_statement_annual.json')]:
+        if not data.get(key): missing.append(fname)
+    if missing: print(f"WARNING: Missing: {', '.join(missing)}")
+
+    print("Generating report...")
+    html = generate_report(data)
+
+    out_path = args.out or os.path.join(cache_dir, f'{ticker}_report.html')
     with open(out_path, 'w', encoding='utf-8') as f:
-        f.write(html_str)
-    print(f'HTML written: {out_path}')
-    print(f'  {len(html_str):,} characters')
-    return out_path
+        f.write(html)
+
+    print(f"Report saved: {out_path}")
+    print(f"Size: {len(html):,} bytes")
 
 
 if __name__ == '__main__':
-    ticker = sys.argv[1] if len(sys.argv) > 1 else 'AAPL'
-    generate(ticker)
-    generate_html(ticker)
+    main()

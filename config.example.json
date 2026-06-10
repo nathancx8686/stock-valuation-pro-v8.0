@@ -2,6 +2,7 @@
   "api_keys": {
     "roic_ai": "YOUR_ROIC_AI_API_KEY_HERE"
   },
+  "fmp_data_dir": "H:/claude 股票模型数据/数据30y",
   "cache_list": ["AAPL", "MSFT", "NVDA", "TSLA", "AMZN"],
   "cache_max_age_days": 7,
   "news_lookback_days": 30,

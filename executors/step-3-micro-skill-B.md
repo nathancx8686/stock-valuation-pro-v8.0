@@ -8,10 +8,11 @@
 
 ## EXECUTION CONTRACT
 
-DATA INPUTS THIS CALL (HARD LIMIT — 2 FILES + 1 JSON BLOCK):
+DATA INPUTS THIS CALL (HARD LIMIT — 3 FILES + 1 JSON BLOCK):
   1. cache/{TICKER}/key_metrics_annual.json
   2. cache/moat_benchmark.json
-  3. HANDOFF_JSON from Micro-A output (paste inline)
+  3. cache/{TICKER}/earnings_call_summary.json (if available)
+  4. HANDOFF_JSON from Micro-A output (paste inline)
 
 FORBIDDEN INPUTS THIS CALL:
   - profile.json               → Already consumed by Micro-A
@@ -39,6 +40,10 @@ BEFORE generating any output, confirm internally:
            without an exact metric from key_metrics_annual.json? → REJECTED. Replace with data.
   LOCK-B5: Is my output a single Markdown table? → YES required. No prose substitution.
   LOCK-B6: Did I cite an anchor company for each dimension? → Required.
+  LOCK-B7: Did I cite at least 1 management quote from earnings_call_summary.json
+           as evidence for a moat dimension? → Required (if transcript available).
+           Acceptable: CEO/CFO statement about competitive advantage, pricing power,
+           customer retention, or platform stickiness. Must include quarter reference.
 
 TEMPERATURE INSTRUCTION:
   Execute this step at maximum analytical rigor.

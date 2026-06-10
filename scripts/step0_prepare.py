@@ -1,6 +1,9 @@
 """
-Step 0 Data Preparation — TTM计算 + 基础数据汇总
-=================================================
+Step 0 Data Preparation — TTM计算 + 基础数据汇总 + 公司类型检测
+================================================================
+v11.0: 新增 auto_detect_company_type() — 在 Step 0 就确定公司类型
+       输出 company_type + 所需额外数据清单到 step0_data.json
+
 输入: cache/{TICKER}/ 下所有数据文件
 输出: cache/{TICKER}/step0_data.json — 包含:
   1. LTM 财务数据 (IS + CF, 最近4Q加总)
@@ -8,6 +11,7 @@ Step 0 Data Preparation — TTM计算 + 基础数据汇总
   3. 当前估值 (PE, Market Cap)
   4. 分析师共识
   5. 公司基础信息
+  6. company_type (auto-detected) + extra_data_requirements
 
 LLM 读 step0_data.json → 确认数据 → 开始分析
 """
@@ -19,6 +23,7 @@ import os
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 SKILL_DIR = os.path.dirname(SCRIPT_DIR)
 CACHE_DIR = os.path.join(SKILL_DIR, "cache")
+CONFIG_DIR = os.path.join(SKILL_DIR, "config")
 
 
 def load_json(path):
@@ -41,6 +46,242 @@ def safe_div(a, b):
     if not b or b == 0:
         return None
     return a / b
+
+
+def cagr(old_val, new_val, years):
+    """Calculate CAGR. Returns None if inputs invalid."""
+    if not old_val or old_val <= 0 or not new_val or new_val <= 0 or years <= 0:
+        return None
+    return (new_val / old_val) ** (1 / years) - 1
+
+
+# ============================================================
+# Company Type Auto-Detection
+# ============================================================
+
+# Extra data files each type may need beyond standard IS/BS/CF
+TYPE_EXTRA_DATA = {
+    "reit": [
+        {"file": "ffo_affo.json", "desc": "FFO/AFFO history (from earnings or supplements)"},
+        {"file": "occupancy_data.json", "desc": "Occupancy rates, WALT, lease spreads"},
+    ],
+    "bank": [
+        {"file": "bank_metrics.json", "desc": "NIM, NPL, CET1, efficiency ratio history"},
+        {"file": "loan_book.json", "desc": "Loan composition, deposit mix"},
+    ],
+    "insurance_financial": [
+        {"file": "insurance_metrics.json", "desc": "Combined ratio, float size, reserve development"},
+    ],
+    "utility": [
+        {"file": "rate_base_data.json", "desc": "Rate base, allowed ROE, capex plan"},
+        {"file": "generation_mix.json", "desc": "Generation by fuel type, renewable %"},
+    ],
+    "biotech_prerevenue": [
+        {"file": "pipeline_data.json", "desc": "Clinical pipeline: asset, phase, indication, probability"},
+    ],
+    "pharma": [
+        {"file": "patent_cliff.json", "desc": "Top drugs revenue + patent expiry dates"},
+        {"file": "pipeline_data.json", "desc": "Phase 2/3 pipeline assets"},
+    ],
+    "conglomerate": [
+        {"file": "segment_financials.json", "desc": "Per-segment revenue + EBITDA + margin"},
+    ],
+}
+
+
+def auto_detect_company_type(profile, is_ltm, cf_ltm, is_ann, bs_latest):
+    """
+    Detect company type from profile + financials.
+    Returns: {"type_id": str, "type_int": int, "label": str, "confidence": str, "reasons": [...]}
+
+    Priority order (most specific → most general):
+    1. REIT (industry keyword)
+    2. Bank (industry keyword)
+    3. Insurance (industry keyword)
+    4. Utility (sector)
+    5. Biotech pre-revenue (industry + revenue < $100M + net_income < 0)
+    6. Pre-profit (net_income < 0 + high growth)
+    7. Pharma (industry + profitable + high R&D)
+    8. Conglomerate (multi-segment)
+    9. Asset-light platform (high margins + low capex)
+    10. Cyclical (sector + earnings volatility)
+    11. Consumer stable (sector + stable margins)
+    12. Tech growth (default for tech with growth)
+    13. Fallback
+    """
+    sector = (profile.get("sector", "") or "").lower()
+    industry = (profile.get("industry", "") or "").lower()
+    reasons = []
+
+    # --- Extract key metrics ---
+    rev = is_ltm.get("revenue", 0) or 0
+    ni = is_ltm.get("netIncome", 0) or 0
+    gm_pct = is_ltm.get("gm_pct") or 0
+    om_pct = is_ltm.get("om_pct") or 0
+    rd = is_ltm.get("researchAndDevelopmentExpenses", 0) or 0
+    rd_pct = round(safe_div(rd, rev) * 100, 1) if safe_div(rd, rev) else 0
+
+    ocf = cf_ltm.get("ocf", 0) or 0
+    capex = cf_ltm.get("capex", 0) or 0
+    fcf = cf_ltm.get("fcf", 0) or 0
+    ocf_ni = cf_ltm.get("ocf_ni_ratio", 0) or 0
+    fcf_margin = cf_ltm.get("fcf_margin") or 0
+    capex_intensity = round(safe_div(capex, rev) * 100, 1) if safe_div(capex, rev) else 0
+
+    # Dividend yield (approximate from CF)
+    dividends = cf_ltm.get("dividends", 0) or 0
+    shares = is_ltm.get("shares", 0) or 0
+
+    # Revenue CAGR 3yr (from annual data)
+    rev_cagr_3yr = None
+    if is_ann and len(is_ann) >= 4:
+        rev_now = is_ann[0].get("revenue", 0) or 0
+        rev_3yr = is_ann[3].get("revenue", 0) or 0
+        rev_cagr_3yr = cagr(rev_3yr, rev_now, 3)
+
+    # Earnings volatility: OM range over 5yr
+    om_range_5yr = None
+    if is_ann and len(is_ann) >= 5:
+        oms = []
+        for yr in is_ann[:5]:
+            yr_rev = yr.get("revenue", 0) or 0
+            yr_oi = yr.get("operatingIncome", 0) or 0
+            if yr_rev > 0:
+                oms.append(yr_oi / yr_rev * 100)
+        if len(oms) >= 3:
+            om_range_5yr = max(oms) - min(oms)
+
+    # Equity from BS
+    equity = (bs_latest.get("totalStockholdersEquity", 0) or 0) if bs_latest else 0
+
+    # --- Detection logic (priority order) ---
+
+    # 1. REIT
+    if "reit" in industry or "real estate investment" in industry:
+        reasons.append(f"industry='{industry}' contains REIT")
+        return _result("reit", 5, reasons, "HIGH")
+
+    # 2. Bank
+    if any(kw in industry for kw in ["bank", "banking"]):
+        reasons.append(f"industry='{industry}' contains Bank")
+        return _result("bank", 7, reasons, "HIGH")
+
+    # 3. Insurance / Specialty Financial
+    if any(kw in industry for kw in ["insurance", "reinsurance"]):
+        reasons.append(f"industry='{industry}' contains Insurance")
+        return _result("insurance_financial", 6, reasons, "HIGH")
+    if sector == "financial services" and ocf_ni > 1.5:
+        reasons.append(f"sector=Financial Services, OCF/NI={ocf_ni:.1f}x (>1.5, float-driven)")
+        return _result("insurance_financial", 6, reasons, "MEDIUM")
+
+    # 4. Utility
+    if sector == "utilities" or "utility" in industry or "electric" in industry:
+        reasons.append(f"sector='{sector}', industry='{industry}'")
+        return _result("utility", 10, reasons, "HIGH")
+
+    # 5. Biotech pre-revenue
+    if any(kw in industry for kw in ["biotech", "biotechnology"]):
+        if rev < 100_000_000 or (ni < 0 and rd_pct > 80):
+            reasons.append(f"industry=biotech, rev=${rev/1e6:.0f}M, R&D/Rev={rd_pct}%")
+            return _result("biotech_prerevenue", 9, reasons, "HIGH")
+
+    # 6. Pre-profit (any sector, unprofitable + high growth)
+    if ni < 0 or om_pct < 0:
+        if rev_cagr_3yr and rev_cagr_3yr > 0.25:
+            reasons.append(f"NI<0 or OM<0 ({om_pct}%), rev CAGR 3yr={rev_cagr_3yr*100:.0f}% (>25%)")
+            return _result("pre_profit", 4, reasons, "HIGH")
+        elif rev_cagr_3yr and rev_cagr_3yr > 0.10:
+            reasons.append(f"NI<0 or OM<0, moderate growth ({rev_cagr_3yr*100:.0f}%)")
+            return _result("pre_profit", 4, reasons, "MEDIUM")
+
+    # 7. Pharma (profitable)
+    if any(kw in industry for kw in ["pharma", "drug", "pharmaceutical"]):
+        if ni > 0 and rd_pct > 10:
+            reasons.append(f"industry=pharma, profitable, R&D/Rev={rd_pct}%")
+            return _result("pharma", 8, reasons, "HIGH")
+
+    # 8. Conglomerate — check segment data
+    seg_file = None  # caller will check cache for segmented_financials
+    if any(kw in industry for kw in ["conglomerate", "diversified", "industrial conglomerate"]):
+        reasons.append(f"industry='{industry}' suggests conglomerate")
+        return _result("conglomerate", 12, reasons, "MEDIUM")
+
+    # 9. Asset-light platform (high GM + high OM + low capex)
+    if gm_pct > 60 and om_pct > 30 and capex_intensity < 5:
+        reasons.append(f"GM={gm_pct}%>60, OM={om_pct}%>30, CapEx/Rev={capex_intensity}%<5 → asset-light")
+        return _result("asset_light_platform", 11, reasons, "HIGH")
+
+    # 10. Cyclical (industrials/materials/energy + earnings volatility)
+    if sector in ("industrials", "basic materials", "energy"):
+        if om_range_5yr and om_range_5yr > 10:
+            reasons.append(f"sector='{sector}', OM range 5yr={om_range_5yr:.0f}pp>10")
+            return _result("cyclical", 3, reasons, "HIGH")
+        reasons.append(f"sector='{sector}' (cyclical sector, OM range={om_range_5yr or 'N/A'}pp)")
+        return _result("cyclical", 3, reasons, "MEDIUM")
+
+    # 11. Consumer stable
+    if sector in ("consumer defensive", "consumer cyclical", "consumer staples"):
+        if rev_cagr_3yr is not None and rev_cagr_3yr < 0.15:
+            reasons.append(f"sector='{sector}', rev CAGR 3yr={rev_cagr_3yr*100:.0f}%<15%")
+            return _result("consumer_stable", 2, reasons, "HIGH")
+        reasons.append(f"sector='{sector}', growth={rev_cagr_3yr*100:.0f}% (higher than typical stable)")
+        return _result("consumer_stable", 2, reasons, "MEDIUM")
+
+    # 12. Tech growth (default for technology sector)
+    if sector == "technology":
+        if rev_cagr_3yr and rev_cagr_3yr > 0.15 and gm_pct > 50:
+            reasons.append(f"sector=Technology, rev CAGR 3yr={rev_cagr_3yr*100:.0f}%, GM={gm_pct}%")
+            return _result("tech_growth", 1, reasons, "HIGH")
+        reasons.append(f"sector=Technology (default)")
+        return _result("tech_growth", 1, reasons, "MEDIUM")
+
+    # 13. Financial services catch-all
+    if sector == "financial services":
+        reasons.append(f"sector=Financial Services, unclassified sub-type")
+        return _result("insurance_financial", 6, reasons, "LOW")
+
+    # 14. Fallback — use financial profile to guess
+    if gm_pct > 50 and rev_cagr_3yr and rev_cagr_3yr > 0.15:
+        reasons.append(f"High GM ({gm_pct}%) + high growth ({rev_cagr_3yr*100:.0f}%) → tech_growth fallback")
+        return _result("tech_growth", 1, reasons, "LOW")
+
+    reasons.append(f"No strong match. sector='{sector}', industry='{industry}'")
+    return _result("fallback", 0, reasons, "LOW")
+
+
+def _result(type_id, type_int, reasons, confidence):
+    """Build detection result dict."""
+    # Load label from routing config
+    routing = try_load(os.path.join(CONFIG_DIR, "valuation_routing.json"))
+    label = type_id
+    if routing and type_id in routing.get("types", {}):
+        label = routing["types"][type_id].get("label", type_id)
+    elif type_id == "fallback" and routing:
+        label = "Fallback (通用)"
+    return {
+        "type_id": type_id,
+        "type_int": type_int,
+        "label": label,
+        "confidence": confidence,
+        "reasons": reasons,
+    }
+
+
+def check_extra_data(cache_dir, type_id):
+    """
+    Check what extra data files this type needs and which are present.
+    Returns: {"required": [...], "present": [...], "missing": [...]}
+    """
+    required = TYPE_EXTRA_DATA.get(type_id, [])
+    present = []
+    missing = []
+    for item in required:
+        path = os.path.join(cache_dir, item["file"])
+        if os.path.exists(path):
+            present.append(item)
+        else:
+            missing.append(item)
+    return {"required": required, "present": present, "missing": missing}
 
 
 def main():
@@ -205,6 +446,29 @@ def main():
             "employees": p.get("fullTimeEmployees", None),
         }
 
+    # === Company Type Detection ===
+    # Pass raw LTM values (not rounded/billions) so thresholds work correctly
+    is_ltm_raw = dict(is_ltm)  # contains raw values + gm_pct/om_pct/nm_pct
+    cf_ltm_raw = dict(cf_ltm)  # contains raw values
+    type_detection = auto_detect_company_type(prof, is_ltm_raw, cf_ltm_raw, is_ann, bs_latest)
+    extra_data = check_extra_data(cache, type_detection["type_id"])
+
+    # Load routing config for this type's models + analysis requirements
+    routing_config = try_load(os.path.join(CONFIG_DIR, "valuation_routing.json"))
+    type_routing = {}
+    if routing_config:
+        type_id = type_detection["type_id"]
+        if type_id in routing_config.get("types", {}):
+            t = routing_config["types"][type_id]
+            type_routing = {
+                "models": t.get("models", {}),
+                "excluded_models": t.get("excluded_models", []),
+                "required_analysis": t.get("required_analysis", []),
+                "key_metrics": t.get("key_metrics", []),
+            }
+        elif type_id == "fallback":
+            type_routing = routing_config.get("fallback", {})
+
     # === Assemble ===
     output = {
         "_meta": {
@@ -256,6 +520,18 @@ def main():
         "consensus_current_fy": consensus_current_fy,
         "consensus_revenue_B": consensus_for_forecast,
         "profile": prof,
+        "company_type": {
+            "type_id": type_detection["type_id"],
+            "type_int": type_detection["type_int"],
+            "label": type_detection["label"],
+            "confidence": type_detection["confidence"],
+            "reasons": type_detection["reasons"],
+            "routing": type_routing,
+            "extra_data": {
+                "missing": [{"file": m["file"], "desc": m["desc"]} for m in extra_data["missing"]],
+                "present": [m["file"] for m in extra_data["present"]],
+            },
+        },
     }
 
     # Save
@@ -298,6 +574,24 @@ def main():
         print(f"\n--- Analyst Consensus ---")
         for c in consensus[:3]:
             print(f"  {c['fy']}: Rev ${c['revenue_avg_B']}B | EPS ${c['eps_avg']} ({c['analysts_eps']} analysts)")
+
+    # Company Type
+    ct = output["company_type"]
+    print(f"\n--- Company Type (Auto-Detected) ---")
+    print(f"  Type:       {ct['label']} (id={ct['type_id']}, int={ct['type_int']})")
+    print(f"  Confidence: {ct['confidence']}")
+    print(f"  Reasons:    {'; '.join(ct['reasons'])}")
+    if ct["routing"].get("models"):
+        models = list(ct["routing"]["models"].keys())
+        print(f"  Models:     {', '.join(models)}")
+    if ct["routing"].get("excluded_models"):
+        print(f"  Excluded:   {', '.join(ct['routing']['excluded_models'])}")
+    if ct["extra_data"]["missing"]:
+        print(f"\n  [WARNING] Missing extra data for this type:")
+        for m in ct["extra_data"]["missing"]:
+            print(f"    - {m['file']}: {m['desc']}")
+    else:
+        print(f"  Extra data: All present (or none required)")
 
 
 if __name__ == "__main__":

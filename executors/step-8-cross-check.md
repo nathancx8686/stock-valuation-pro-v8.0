@@ -219,24 +219,45 @@ FINANCIAL HEALTH CLASS: [ELITE / SOUND / FRAGILE / DISTRESSED]
 
 ---
 
-## 8D: VERDICT — STRENGTH & RISK
+## 8D: VERDICT — STRENGTH & RISK (LLM ANALYSIS ZONE)
 
-Output: EXACTLY 2 items. Each links a pillar score to valuation implication.
+**THIS IS THE ONLY LLM ANALYSIS SECTION IN STEP 8. Do not skip or abbreviate.**
+
+Output: EXACTLY 2 items + 1 synthesis paragraph. Each links a pillar score to valuation implication.
 
 ```
 TOP FINANCIAL STRENGTH ([Pillar Name] — Score X/10):
   Metric: [specific value from HANDOFF]
-  Impact: [1 sentence — how this protects or enhances valuation.
-          Must reference a concrete number, e.g., "CCC of -35 days provides
-          ~$X B interest-free float, boosting ROIC by ~Xbps vs positive-CCC peers"]
+  Impact: [2-3 sentences — how this protects or enhances valuation.
+          MUST reference a concrete number AND quantify the valuation transmission.
+          Example: "CCC of -35 days provides ~$XB interest-free float, boosting ROIC
+          by ~Xbps vs positive-CCC peers. This supports a PE premium of ~2-3x vs
+          sector median. At current EPS, this premium = ~$X per share."]
 
 TOP FINANCIAL VULNERABILITY ([Pillar Name] — Score X/10):
   Metric: [specific value from HANDOFF]
-  Impact: [1 sentence — how this threatens valuation.
-          Must quantify risk, e.g., "5yr Rev CAGR of 5.9% implies PE compression
-          from current P80 percentile toward P50 (~28x → ~24x) if growth doesn't
-          re-accelerate, representing ~15% downside from current price"]
+  Impact: [2-3 sentences — how this threatens valuation.
+          MUST quantify the downside scenario with specific $ or % impact.
+          Example: "5yr Rev CAGR of 5.9% implies PE compression from P80→P50
+          (~28x→~24x). At FY+1E EPS $X, this represents $X target price downside
+          (-X% from current). The trigger would be [specific catalyst]."]
+
+FINANCIAL PROFILE SYNTHESIS (1 paragraph, 3-5 sentences):
+  Combine Health Class + Top Strength + Top Vulnerability into a coherent narrative.
+  Answer: "What kind of financial animal is this company?"
+  - Is it a fortress balance sheet funding aggressive growth?
+  - Is it a leveraged operator with high returns but fragile solvency?
+  - Is it a cash machine with decelerating growth?
+  Must cite: Health Score X.X/10, Class [X], and at least 2 pillar scores.
+  Must conclude with: implication for Steps 9-16 (what the financial profile means
+  for forecast confidence and valuation approach).
 ```
+
+### Minimum Output for 8D
+- Top Strength: 2-3 sentences with quantified valuation impact
+- Top Vulnerability: 2-3 sentences with quantified downside scenario
+- Synthesis: 3-5 sentences connecting health profile to valuation approach
+- Total: ~150-250 words
 
 ---
 

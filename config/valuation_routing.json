@@ -1,0 +1,288 @@
+{
+  "_version": "v2.0",
+  "_date": "2026-06-09",
+  "_description": "Company type → valuation model routing. 12 types + fallback. Each model runs independently with full analysis, blend is summary reference only.",
+  "_philosophy": "每个模型独立估值+独立分析，模型间收敛/分歧本身就是核心输出。加权blend只是参考汇总。",
+
+  "types": {
+    "tech_growth": {
+      "id": 1,
+      "label": "科技/成长 (Tech/Growth)",
+      "examples": ["AAPL", "MSFT", "NVDA", "MRVL", "CRM", "SNOW"],
+      "detection_rules": ["sector=Technology", "revenue_cagr_3yr>15%", "gm>50%", "positive_earnings=true"],
+      "models": {
+        "PE": {"weight": 40, "anchor_range": [20, 45], "terminal_range": [18, 35]},
+        "DCF": {"weight": 35, "terminal_growth": [2.5, 4.0], "wacc_buffer": 0.5},
+        "EV_EBITDA": {"weight": 25, "multiple_range": [15, 30]}
+      },
+      "excluded_models": [],
+      "required_analysis": [
+        "TAM penetration: current market share vs addressable market, growth runway remaining",
+        "Rule of 40: Revenue Growth% + FCF Margin% — above 40 = elite, 20-40 = healthy, <20 = concern",
+        "Customer economics: if SaaS, NRR/GRR/CAC payback; if hardware, ASP trend + attach rate",
+        "R&D efficiency: R&D/Rev trend vs revenue acceleration — is R&D spending translating to growth?",
+        "PE compression risk: what growth rate justifies current PE? At what growth rate does PE compress to P25?",
+        "Competitive moat durability: switching costs, platform lock-in, data network effects"
+      ],
+      "key_metrics": ["revenue_cagr", "gm_pct", "rule_of_40", "rd_pct_rev", "fcf_margin", "pe_vs_peg"]
+    },
+
+    "consumer_stable": {
+      "id": 2,
+      "label": "消费/稳定 (Consumer Staples/Discretionary)",
+      "examples": ["KO", "PG", "MCD", "NKE", "COST", "WMT"],
+      "detection_rules": ["sector=Consumer", "revenue_cagr_3yr<15%", "om_stable_5yr", "dividend_payer=true"],
+      "models": {
+        "PE": {"weight": 45, "anchor_range": [15, 28], "terminal_range": [14, 25]},
+        "DCF": {"weight": 30, "terminal_growth": [2.0, 3.5], "wacc_buffer": 0.5},
+        "EV_EBITDA": {"weight": 25, "multiple_range": [12, 22]}
+      },
+      "excluded_models": [],
+      "required_analysis": [
+        "Pricing power: can the company raise prices above inflation without volume loss? Brand strength evidence",
+        "Volume vs price decomposition: how much of revenue growth is pricing vs units?",
+        "Margin resilience: GM trend through last 2 economic cycles — did margins hold?",
+        "Capital return sustainability: dividend payout ratio trend, FCF coverage of dividends + buybacks",
+        "Market share stability: is the brand gaining or losing shelf space / wallet share?",
+        "Input cost sensitivity: key commodity exposures and hedging effectiveness"
+      ],
+      "key_metrics": ["om_pct", "dividend_yield", "payout_ratio", "fcf_yield", "roic", "same_store_growth"]
+    },
+
+    "cyclical": {
+      "id": 3,
+      "label": "周期 (Industrials/Materials/Energy)",
+      "examples": ["CAT", "DE", "XOM", "FCX", "DOW", "NUE"],
+      "detection_rules": ["sector=Industrials|Materials|Energy", "earnings_volatility_high", "om_range_5yr>10pp"],
+      "models": {
+        "EV_EBITDA": {"weight": 45, "multiple_range": [6, 14], "note": "Preferred — smooths earnings volatility"},
+        "PE": {"weight": 35, "anchor_range": [10, 20], "terminal_range": [10, 18], "note": "Use mid-cycle normalized PE"},
+        "DCF": {"weight": 20, "terminal_growth": [1.5, 3.0], "wacc_buffer": 1.0}
+      },
+      "excluded_models": [],
+      "required_analysis": [
+        "Cycle position: where are we in the industry cycle? Early/mid/late recovery or early/mid/late downturn?",
+        "Normalized earnings: calculate mid-cycle EPS (average of last 7-10 years, inflation-adjusted)",
+        "Replacement cost analysis: current EV vs estimated replacement value of assets",
+        "Commodity price sensitivity: ±10% commodity price → impact on EPS (quantify)",
+        "Balance sheet through-cycle: can the company survive 2-3 years of trough earnings without distress?",
+        "Capacity utilization: current vs optimal — high utilization = pricing power, low = margin pressure"
+      ],
+      "key_metrics": ["ev_ebitda", "normalized_pe", "net_debt_ebitda", "capex_intensity", "roic_vs_wacc", "capacity_util"]
+    },
+
+    "pre_profit": {
+      "id": 4,
+      "label": "未盈利 (Pre-Profit/Hyper-Growth)",
+      "examples": ["RIVN", "PLTR (early)", "PATH", "DDOG (early)"],
+      "detection_rules": ["net_income<0 OR om<0", "revenue_cagr_3yr>25%"],
+      "models": {
+        "EV_Revenue": {"weight": 50, "multiple_range": [3, 20], "note": "Primary model when no earnings"},
+        "DCF": {"weight": 50, "terminal_growth": [3.0, 5.0], "wacc_buffer": 1.5, "note": "Project to profitability, high WACC"}
+      },
+      "excluded_models": ["PE", "EV_EBITDA"],
+      "required_analysis": [
+        "Path to profitability: when does consensus/management expect breakeven? What GM is needed?",
+        "Cash runway: current cash / quarterly burn rate = quarters of runway. Need capital raise?",
+        "Unit economics: if available, CAC/LTV, contribution margin per unit/customer",
+        "Revenue quality: recurring vs one-time? NRR if SaaS? Contract backlog if enterprise?",
+        "TAM credibility: is the claimed TAM realistic? What share is needed to justify current valuation?",
+        "Dilution risk: SBC/Revenue %, expected future equity raises, warrant/option overhang"
+      ],
+      "key_metrics": ["revenue_cagr", "gm_pct", "cash_burn_rate", "cash_runway_quarters", "ev_revenue", "sbc_pct_rev"]
+    },
+
+    "reit": {
+      "id": 5,
+      "label": "REIT (房地产信托)",
+      "examples": ["O", "AMT", "PLD", "SPG", "EQIX"],
+      "detection_rules": ["industry contains REIT", "pays_dividend>3%", "ffo_reported=true"],
+      "models": {
+        "P_FFO": {"weight": 40, "multiple_range": [12, 25], "note": "FFO replaces EPS for REITs"},
+        "Dividend_Yield": {"weight": 30, "target_yield_range": [3.0, 7.0], "note": "Required 90% payout"},
+        "NAV": {"weight": 30, "cap_rate_range": [4.0, 8.0], "note": "Net Asset Value from cap rate"}
+      },
+      "excluded_models": ["PE", "DCF"],
+      "required_analysis": [
+        "FFO/AFFO quality: FFO vs AFFO gap — large gap means high maintenance CapEx eating real cash flow",
+        "Occupancy & lease structure: occupancy rate trend, WALT (weighted avg lease term), re-leasing spreads",
+        "Debt maturity profile: when does debt mature? Variable vs fixed rate exposure in rising rate environment",
+        "Dividend sustainability: AFFO payout ratio — above 90% is tight, below 75% has growth reinvestment room",
+        "NAV premium/discount: current price vs estimated NAV — premium justified by growth, discount by risk",
+        "Interest rate sensitivity: ±100bp rate change → impact on cost of debt and cap rate compression/expansion"
+      ],
+      "key_metrics": ["p_ffo", "dividend_yield", "affo_payout", "occupancy", "nav_premium_discount", "debt_to_ebitda"]
+    },
+
+    "insurance_financial": {
+      "id": 6,
+      "label": "保险/非银金融 (Insurance/Specialty Financial)",
+      "examples": ["KNSL", "RLI", "MKL", "AIG", "BRK", "PGRE"],
+      "detection_rules": ["industry contains Insurance|Financial", "float_driven=true", "ocf_ni>1.5"],
+      "models": {
+        "PE": {"weight": 60, "anchor_range": [8, 20], "terminal_range": [8, 18]},
+        "EV_EBITDA": {"weight": 40, "multiple_range": [8, 14]}
+      },
+      "excluded_models": ["DCF"],
+      "dcf_exclusion_reason": "Float growth inflates OCF → DCF systematically overvalues insurance companies. OCF/NI >1.5x is structural (not earnings quality signal).",
+      "required_analysis": [
+        "Combined ratio analysis: loss ratio + expense ratio trend; compare to industry avg (~95%); underwriting profit sustainability",
+        "Float economics: float size, growth rate, investment yield — float as hidden compounding engine",
+        "Reserve adequacy: prior-year reserve development — favorable (releases) or adverse (strengthening)?",
+        "Expense ratio advantage: vs peers — technology-driven efficiency? Scale benefits?",
+        "ROE decomposition: underwriting ROE + investment ROE — which drives total? Sustainable level?",
+        "Catastrophe exposure: retained layers, reinsurance program, PML (probable maximum loss) scenarios"
+      ],
+      "key_metrics": ["combined_ratio", "expense_ratio", "float_size", "investment_income", "roe", "bvps_cagr"]
+    },
+
+    "bank": {
+      "id": 7,
+      "label": "银行 (Commercial/Investment Bank)",
+      "examples": ["JPM", "BAC", "WFC", "GS", "MS", "C"],
+      "detection_rules": ["industry contains Bank", "nim_reported=true", "interest_income>50%_of_revenue"],
+      "models": {
+        "P_TBV": {"weight": 50, "multiple_range": [0.8, 2.5], "note": "Tangible book value is bank's floor value"},
+        "PE": {"weight": 50, "anchor_range": [8, 15], "terminal_range": [8, 14]}
+      },
+      "excluded_models": ["DCF", "EV_EBITDA"],
+      "dcf_exclusion_reason": "Bank cash flows are driven by loan book growth and deposit flows, making traditional FCF meaningless. EV/EBITDA undefined for banks (no clean EBITDA concept).",
+      "required_analysis": [
+        "NIM (Net Interest Margin): trend and sensitivity to rate environment — ±100bp rate impact on NII",
+        "Credit quality: NPL ratio, NCO rate, provision coverage ratio — early warning signals?",
+        "CET1 capital ratio: current vs regulatory minimum vs stress test results — buffer adequacy",
+        "Loan growth vs deposit growth: funding gap? Reliance on wholesale funding?",
+        "Fee income diversification: fee/total revenue ratio — less rate-sensitive income = more stable earnings",
+        "TBV growth: tangible book value per share CAGR — the true compounding metric for banks",
+        "Efficiency ratio: non-interest expense / revenue — below 55% = efficient, above 65% = bloated"
+      ],
+      "key_metrics": ["p_tbv", "pe", "nim", "roe", "cet1_ratio", "npl_ratio", "efficiency_ratio", "tbv_per_share"]
+    },
+
+    "pharma": {
+      "id": 8,
+      "label": "医药/制药 (Pharma, Profitable)",
+      "examples": ["LLY", "JNJ", "PFE", "MRK", "ABBV", "BMY"],
+      "detection_rules": ["industry contains Pharma|Drug", "positive_earnings=true", "rd_pct_rev>10%"],
+      "models": {
+        "PE": {"weight": 35, "anchor_range": [12, 30], "terminal_range": [12, 25]},
+        "DCF": {"weight": 40, "terminal_growth": [1.5, 3.5], "wacc_buffer": 0.5, "note": "Pipeline-adjusted DCF preferred — weight near-term patent cliff explicitly"},
+        "EV_EBITDA": {"weight": 25, "multiple_range": [10, 20]}
+      },
+      "excluded_models": [],
+      "required_analysis": [
+        "Patent cliff timeline: top 3 drugs by revenue, patent expiry dates, LOE (loss of exclusivity) revenue at risk",
+        "Pipeline value: Phase 3 assets probability-adjusted NPV, Phase 2 option value — how much pipeline is priced in?",
+        "R&D productivity: R&D spend vs NME (new molecular entity) approvals over 5yr — improving or declining yield?",
+        "Pricing power & regulatory risk: Medicare/Medicaid exposure, IRA drug price negotiation impact, international reference pricing",
+        "M&A optionality: balance sheet capacity for bolt-on acquisitions to offset patent cliff",
+        "Biosimilar/generic competition: which drugs face biosimilar entry in next 3yr? Expected price erosion rate?"
+      ],
+      "key_metrics": ["pe", "ev_ebitda", "rd_pct_rev", "pipeline_phase3_count", "patent_cliff_pct_rev", "fcf_yield"]
+    },
+
+    "biotech_prerevenue": {
+      "id": 9,
+      "label": "生物科技/无收入 (Biotech, Pre-Revenue)",
+      "examples": ["early-stage biotechs", "gene therapy cos", "clinical-stage SMID caps"],
+      "detection_rules": ["industry contains Biotech", "revenue<$100M OR revenue=0", "net_income<0", "rd_pct_rev>80%"],
+      "models": {
+        "Pipeline_rNPV": {"weight": 60, "note": "Risk-adjusted NPV of each clinical asset: probability of success × peak sales × royalty/margin × discount"},
+        "Cash_Runway": {"weight": 40, "note": "Current cash / quarterly burn = quarters of runway. Floor value = cash per share if pipeline fails"}
+      },
+      "excluded_models": ["PE", "DCF", "EV_EBITDA", "EV_Revenue"],
+      "required_analysis": [
+        "Pipeline rNPV: for each clinical-stage asset, estimate peak sales, probability of approval (Phase 1: 10%, Phase 2: 25%, Phase 3: 55%), margin, and discount to PV",
+        "Cash runway: current cash + short-term investments / quarterly burn rate — how many quarters before capital raise needed?",
+        "Binary event calendar: upcoming data readouts, FDA decision dates — stock is an event-driven binary bet",
+        "Dilution risk: how much equity will be issued to fund through Phase 3? Dilution impact on per-share value",
+        "Competitive landscape: other drugs targeting same indication — first-mover advantage or crowded space?",
+        "Floor value: cash per share + any marketed product revenue — what is the downside if lead asset fails?"
+      ],
+      "key_metrics": ["cash_per_share", "quarterly_burn", "cash_runway_quarters", "pipeline_assets", "market_cap_vs_cash"]
+    },
+
+    "utility": {
+      "id": 10,
+      "label": "公用事业 (Utilities/Regulated)",
+      "examples": ["NEE", "DUK", "SO", "D", "AEP", "XEL"],
+      "detection_rules": ["sector=Utilities", "dividend_yield>2.5%", "revenue_cagr_5yr<8%"],
+      "models": {
+        "DDM": {"weight": 40, "note": "Dividend Discount Model — primary for regulated utilities with stable payout"},
+        "PE": {"weight": 35, "anchor_range": [14, 22], "terminal_range": [13, 20]},
+        "EV_EBITDA": {"weight": 25, "multiple_range": [10, 16]}
+      },
+      "excluded_models": ["DCF"],
+      "dcf_exclusion_reason": "Regulated utilities have capped returns; traditional DCF overstates value because it ignores regulatory ROE ceiling. DDM is more appropriate.",
+      "required_analysis": [
+        "Rate base growth: current rate base, approved capex plan, expected rate base CAGR — this drives earnings growth",
+        "Regulatory environment: constructive vs hostile PUC (public utility commission)? ROE allowed vs earned?",
+        "Dividend sustainability: payout ratio (EPS-based and FFO-based), dividend growth CAGR vs EPS growth CAGR",
+        "Capex cycle: where in the infrastructure investment cycle? Grid modernization, renewables transition, transmission build-out",
+        "Interest rate sensitivity: utilities are bond proxies — ±100bp rate change → expected PE compression/expansion",
+        "Renewable/clean energy transition: % of generation from renewables, regulatory incentives (IRA credits), stranded asset risk"
+      ],
+      "key_metrics": ["dividend_yield", "payout_ratio", "pe", "ev_ebitda", "rate_base_growth", "roe_allowed_vs_earned"]
+    },
+
+    "asset_light_platform": {
+      "id": 11,
+      "label": "轻资产平台/金融科技 (Asset-Light Platform/Fintech)",
+      "examples": ["V", "MA", "ICE", "CME", "MSCI", "S&P Global", "ADYEN"],
+      "detection_rules": ["gm>60%", "om>30%", "capex_intensity<5%", "roic>25%"],
+      "models": {
+        "PE": {"weight": 40, "anchor_range": [22, 40], "terminal_range": [20, 35]},
+        "DCF": {"weight": 35, "terminal_growth": [3.0, 5.0], "wacc_buffer": 0.5, "note": "High FCF conversion makes DCF reliable for this type"},
+        "EV_EBITDA": {"weight": 25, "multiple_range": [18, 30]}
+      },
+      "excluded_models": [],
+      "required_analysis": [
+        "Network/platform economics: transaction volume growth vs take rate trend — is monetization improving or compressing?",
+        "Incremental margins: each additional $ of revenue → how much flows to EBIT? (should be 60-80% for true platforms)",
+        "Competitive moat durability: switching costs, regulatory barriers, data advantage, two-sided network effects",
+        "Secular volume growth: underlying transaction/data consumption growth independent of pricing — TAM expansion rate",
+        "Capital allocation: with >80% FCF conversion, how is excess cash deployed? Buybacks, M&A, dividends?",
+        "Regulatory risk: antitrust scrutiny, interchange regulation (Durbin for payments), data privacy impact on data businesses"
+      ],
+      "key_metrics": ["pe", "ev_ebitda", "om_pct", "roic", "fcf_conversion", "revenue_per_employee"]
+    },
+
+    "conglomerate": {
+      "id": 12,
+      "label": "控股/多元化集团 (Conglomerate/Holding)",
+      "examples": ["BRK.B", "GE", "3M", "HON", "DHR"],
+      "detection_rules": ["multiple_segments>4", "segment_correlation_low", "no_single_segment>50%_of_rev"],
+      "models": {
+        "SOTP": {"weight": 50, "note": "Sum-of-the-Parts: value each segment independently using segment-appropriate multiples"},
+        "PE": {"weight": 30, "anchor_range": [12, 22], "terminal_range": [11, 20]},
+        "EV_EBITDA": {"weight": 20, "multiple_range": [10, 16]}
+      },
+      "excluded_models": ["DCF"],
+      "dcf_exclusion_reason": "Consolidated DCF masks segment-level value differences. SOTP with per-segment multiples is more accurate.",
+      "required_analysis": [
+        "SOTP breakdown: for each major segment, apply peer-comparable EV/EBITDA or PE — sum segments, subtract corporate overhead + net debt",
+        "Conglomerate discount: current EV vs SOTP value — what discount exists? Is it justified (complexity, capital misallocation) or opportunity?",
+        "Segment momentum: which segments are growing/shrinking? Portfolio reshaping direction (divestitures, spin-offs, bolt-ons)?",
+        "Capital allocation across segments: is management investing in highest-ROIC segments or cross-subsidizing underperformers?",
+        "Hidden value: any segment that would trade at significantly higher multiple as standalone?",
+        "Simplification catalyst: planned spin-offs, activist involvement, portfolio rationalization timeline"
+      ],
+      "key_metrics": ["sotp_value", "conglomerate_discount", "segment_ebitda_margins", "roic_by_segment", "pe", "ev_ebitda"]
+    }
+  },
+
+  "fallback": {
+    "note": "If no type matches cleanly, use this generic blend",
+    "models": {
+      "PE": {"weight": 40, "anchor_range": [10, 30]},
+      "DCF": {"weight": 30, "terminal_growth": [2.0, 3.5]},
+      "EV_EBITDA": {"weight": 30, "multiple_range": [8, 20]}
+    },
+    "required_analysis": [
+      "Earnings quality and sustainability",
+      "Growth trajectory vs current valuation",
+      "Capital allocation effectiveness",
+      "Key risk quantification"
+    ]
+  }
+}

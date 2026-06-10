@@ -519,6 +519,125 @@ def build_fcf_per_share(cf_annual, is_annual, ltm_cf, n_years=5):
 # Main
 # ---------------------------------------------------------------------------
 
+def render_tables_html(data):
+    """Pre-render all Step 7 tables as HTML fragments."""
+    html_parts = []
+
+    # --- CF Table (10yr + LTM) ---
+    cf_table = data["cf_table"]
+    headers = [col["fy_label"] for col in cf_table]
+    cf_metrics = [
+        ("OCF ($B)", "ocf_B"), ("CapEx ($B)", "capex_B"), ("FCF ($B)", "fcf_B"),
+        ("SBC ($B)", "sbc_B"), ("Strict FCF ($B)", "strict_fcf_B"), ("D&A ($B)", "da_B"),
+        ("Buyback ($B)", "buyback_B"), ("Dividends ($B)", "dividends_B"),
+        ("Debt Repayment ($B)", "debt_repayment_B"), ("Stock Issued ($B)", "stock_issued_B"),
+        ("Acquisitions ($B)", "acquisitions_B"),
+    ]
+    html_parts.append('<h3>Table 7a: Cash Flow Statement (10-Year + LTM)</h3>')
+    html_parts.append('<div class="table-scroll"><table class="fs-table"><thead><tr><th>Line Item</th>')
+    for h in headers:
+        html_parts.append(f'<th>{h}</th>')
+    html_parts.append('</tr></thead><tbody>')
+    for label, key in cf_metrics:
+        html_parts.append(f'<tr><td class="row-label">{label}</td>')
+        for col in cf_table:
+            val = col.get(key)
+            cell = f"{val:.1f}" if val is not None else "—"
+            html_parts.append(f'<td>{cell}</td>')
+        html_parts.append('</tr>')
+    html_parts.append('</tbody></table></div>')
+
+    # --- OCF Quality ---
+    ocf_q = data.get("ocf_quality", [])
+    if ocf_q:
+        html_parts.append('<h3>Table 7b: OCF Quality Ratios</h3>')
+        oq_metrics = [
+            ("OCF / NI", "ocf_ni_ratio", "x"), ("FCF Margin %", "fcf_margin_pct", "%"),
+            ("Strict FCF Margin %", "strict_fcf_margin_pct", "%"),
+            ("CapEx / Revenue %", "capex_intensity_pct", "%"),
+            ("SBC / Revenue %", "sbc_pct_rev", "%"), ("D&A / CapEx", "da_capex_ratio", "x"),
+        ]
+        html_parts.append('<table class="fs-table"><thead><tr><th>Metric</th>')
+        for q in ocf_q:
+            html_parts.append(f'<th>{q["label"]}</th>')
+        html_parts.append('</tr></thead><tbody>')
+        for label, key, suffix in oq_metrics:
+            html_parts.append(f'<tr><td class="row-label">{label}</td>')
+            for q in ocf_q:
+                val = q.get(key)
+                if val is None:
+                    cell = "—"
+                elif suffix == "%":
+                    cell = f"{val:.1f}%"
+                else:
+                    cell = f"{val:.2f}x"
+                html_parts.append(f'<td>{cell}</td>')
+            html_parts.append('</tr>')
+        html_parts.append('</tbody></table>')
+
+    # --- FCF Triple Definition ---
+    fcf3 = data.get("fcf_triple_def")
+    if fcf3:
+        html_parts.append('<h3>Table 7c: FCF Triple Definition (LTM)</h3>')
+        html_parts.append('<table class="fs-table"><thead><tr><th>Definition</th><th>Formula</th><th>Result ($B)</th></tr></thead><tbody>')
+        std = fcf3["standard_fcf"]
+        html_parts.append(f'<tr><td>Standard FCF</td><td>OCF ${std["ocf_B"]}B - CapEx ${std["capex_B"]}B</td><td><b>${std["result_B"]}B</b></td></tr>')
+        strict = fcf3["strict_fcf"]
+        html_parts.append(f'<tr><td>Strict FCF</td><td>OCF ${strict["ocf_B"]}B - CapEx ${strict["capex_B"]}B - SBC ${strict["sbc_B"]}B</td><td><b>${strict["result_B"]}B</b></td></tr>')
+        fy = fcf3["fcf_yield"]
+        yield_str = f'{fy["yield_pct"]:.1f}%' if fy.get("yield_pct") is not None else "—"
+        html_parts.append(f'<tr><td>FCF Yield</td><td>FCF ${fy["fcf_B"]}B / MCap ${fy["market_cap_B"]}B</td><td><b>{yield_str}</b></td></tr>')
+        html_parts.append('</tbody></table>')
+
+    # --- Capital Allocation ---
+    ca = data.get("capital_alloc", {})
+    if ca.get("annual_rows"):
+        html_parts.append('<h3>Table 7d: Capital Allocation (5-Year)</h3>')
+        html_parts.append('<table class="fs-table"><thead><tr><th>Year</th><th>FCF ($B)</th><th>Buyback ($B)</th><th>Dividends ($B)</th><th>CapEx ($B)</th></tr></thead><tbody>')
+        for row in ca["annual_rows"]:
+            html_parts.append(f'<tr><td>{row["label"]}</td><td>{row["fcf_B"]}</td><td>{row["buyback_B"]}</td><td>{row["dividends_B"]}</td><td>{row["capex_B"]}</td></tr>')
+        if ca.get("ltm"):
+            ltm = ca["ltm"]
+            html_parts.append(f'<tr style="font-weight:bold"><td>{ltm["label"]}</td><td>{ltm["fcf_B"]}</td><td>{ltm["buyback_B"]}</td><td>{ltm["dividends_B"]}</td><td>{ltm["capex_B"]}</td></tr>')
+        cum = ca.get("cumulative_5yr", {})
+        if cum:
+            html_parts.append(f'<tr style="border-top:2px solid #555"><td><b>5yr Total ({cum.get("period_label","")})</b></td>'
+                              f'<td><b>{cum["total_fcf_B"]}</b></td><td><b>{cum["total_buyback_B"]}</b></td>'
+                              f'<td><b>{cum["total_dividends_B"]}</b></td><td><b>{cum["total_capex_B"]}</b></td></tr>')
+            html_parts.append(f'<tr><td colspan="2">Payout Ratio: {cum.get("payout_ratio_pct","—")}%</td>'
+                              f'<td colspan="3">Share Count Change: {cum.get("share_count_chg_pct","—")}%</td></tr>')
+        html_parts.append('</tbody></table>')
+
+    # --- CAGR Momentum ---
+    cagr_m = data.get("cagr_momentum", {})
+    if cagr_m:
+        html_parts.append('<h3>Table 7e: Cash Flow CAGR Momentum</h3>')
+        html_parts.append('<table class="fs-table"><thead><tr><th>Metric</th><th>10-Year</th><th>5-Year</th><th>3-Year</th></tr></thead><tbody>')
+        for key, label in [("ocf", "OCF"), ("fcf", "FCF"), ("strict_fcf", "Strict FCF")]:
+            c = cagr_m.get(key, {})
+            c10 = f'{c["cagr_10yr"]:.1f}%' if c.get("cagr_10yr") is not None else "—"
+            c5 = f'{c["cagr_5yr"]:.1f}%' if c.get("cagr_5yr") is not None else "—"
+            c3 = f'{c["cagr_3yr"]:.1f}%' if c.get("cagr_3yr") is not None else "—"
+            html_parts.append(f'<tr><td class="row-label">{label}</td><td>{c10}</td><td>{c5}</td><td>{c3}</td></tr>')
+        html_parts.append('</tbody></table>')
+
+    # --- FCF Per Share ---
+    fps = data.get("fcf_per_share", {})
+    if fps.get("rows"):
+        html_parts.append('<h3>Table 7f: FCF Per Share</h3>')
+        html_parts.append('<table class="fs-table"><thead><tr><th>Year</th><th>FCF ($B)</th><th>Shares (B)</th><th>FCF/Share</th><th>Strict FCF/Share</th></tr></thead><tbody>')
+        for row in fps["rows"]:
+            fcf_ps = f'${row["fcf_per_share"]:.2f}' if row.get("fcf_per_share") is not None else "—"
+            strict_ps = f'${row["strict_fcf_per_share"]:.2f}' if row.get("strict_fcf_per_share") is not None else "—"
+            html_parts.append(f'<tr><td>{row["label"]}</td><td>{row["fcf_B"]}</td><td>{row["shares_B"]}</td><td>{fcf_ps}</td><td>{strict_ps}</td></tr>')
+        ps_cagr = fps.get("cagr", {})
+        if ps_cagr.get("fcf_per_share_cagr_pct") is not None:
+            html_parts.append(f'<tr style="font-weight:bold"><td colspan="3">FCF/Share CAGR</td><td colspan="2">{ps_cagr["fcf_per_share_cagr_pct"]:.1f}%</td></tr>')
+        html_parts.append('</tbody></table>')
+
+    return '\n'.join(html_parts)
+
+
 def main():
     if len(sys.argv) < 2:
         print("Usage: python step7_prepare.py <TICKER> [--price XXX.XX]")
@@ -681,6 +800,14 @@ def main():
         ps_cagr = fcf_per_share.get("cagr", {})
         print(f"FCF/Share (latest={last_ps['label']}): ${last_ps['fcf_per_share']}  Strict: ${last_ps['strict_fcf_per_share']}")
         print(f"  FCF/Share CAGR ({len(fcf_per_share['rows']) - (1 if ltm_cf else 0)}yr): {ps_cagr.get('fcf_per_share_cagr_pct')}%")
+
+    # Render pre-built HTML tables
+    print("\n  Rendering HTML tables...")
+    tables_html = render_tables_html(output)
+    tables_path = os.path.join(cache_path, "step7_tables.html")
+    with open(tables_path, "w", encoding="utf-8") as f:
+        f.write(tables_html)
+    print(f"Saved: {tables_path}")
 
 
 if __name__ == "__main__":

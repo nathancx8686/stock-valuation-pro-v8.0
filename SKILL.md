@@ -323,15 +323,13 @@ Transcript 结构化清洗（纯Python，无AI）。
 > **★ 必读: `executors/execution-protocol.md`** — 分批执行策略 + HANDOFF落盘 + 报告生成规则
 > **★ 必读: `executors/ttm-display-rules.md`** — IS/CF用LTM, BS用最新季度快照
 
-### 完整模式（推荐，5-6轮对话）
+### 标准模式（推荐，4轮对话 — v10.1 Python预算后可合并批次）
 
 ```
-第1轮: "@stock-valuation-pro-v8.0 分析AAPL，Step 0 + Steps 1-4"
-第2轮: "继续 Step 5 + Step 6"
-第3轮: "继续 Step 7 + Step 8"
-第4轮: "继续 Step 9-12b + Step 12.5"
-第5轮: "继续 Step 13-16 + Step 17"
-第6轮: "Step 18 验证 + 生成报告"
+第1轮: "@stock-valuation-pro-v8.0 分析AAPL，Step 0 + Steps 1-4"  ← Python prepare 同时跑
+第2轮: "继续 Step 5-8"                  ← 表格从JSON引用, LLM专注写分析
+第3轮: "继续 Step 9-16"                 ← 预测+估值合并, Python engine算
+第4轮: "Step 17-18 + 生成报告"          ← 情景+验证+HTML
 ```
 
 每轮执行后：
@@ -341,12 +339,15 @@ Transcript 结构化清洗（纯Python，无AI）。
 
 报告生成 = 读取所有 handoff + full_output 文件 → 组装 HTML → 不做新分析
 
-### 快速模式（3轮）
+### 拆分模式（6轮，context紧张时用）
 
 ```
-第1轮: "分析AAPL，快速模式 Step 0-4"
-第2轮: "继续 Step 5-8 (合并)"
-第3轮: "继续 Step 9-18 + 生成报告"
+第1轮: "分析AAPL，Step 0 + Steps 1-4"
+第2轮: "继续 Step 5 + Step 6"
+第3轮: "继续 Step 7 + Step 8"
+第4轮: "继续 Step 9-12b + Step 12.5"
+第5轮: "继续 Step 13-16 + Step 17"
+第6轮: "Step 18 验证 + 生成报告"
 ```
 
 ### 关键规则

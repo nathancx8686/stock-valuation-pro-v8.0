@@ -247,9 +247,22 @@ def import_ticker(src_dir: str, ticker: str, cache_dir: str) -> Dict:
     }
 
 
+def load_config() -> Dict:
+    """Load config.json from skill root."""
+    config_path = Path(__file__).parent.parent / 'config.json'
+    if config_path.exists():
+        with open(config_path, 'r', encoding='utf-8') as f:
+            return json.load(f)
+    return {}
+
+
 def main():
+    config = load_config()
+    default_source = config.get('fmp_data_dir', '')
+
     parser = argparse.ArgumentParser(description='Import FMP data package to skill cache')
-    parser.add_argument('source', help='Path to FMP data package root')
+    parser.add_argument('source', nargs='?', default=default_source,
+                        help='Path to FMP data package root (default: from config.json fmp_data_dir)')
     parser.add_argument('--ticker', '-t', help='Import specific ticker')
     parser.add_argument('--all', '-a', action='store_true', help='Import all tickers in package')
     parser.add_argument('--cache-dir', '-c',
@@ -259,6 +272,12 @@ def main():
     args = parser.parse_args()
 
     src = args.source
+    if not src:
+        print("Error: No source directory. Set fmp_data_dir in config.json or pass as argument.")
+        sys.exit(1)
+    if not os.path.isdir(src):
+        print(f"Error: Source directory not found: {src}")
+        sys.exit(1)
 
     if args.list:
         tickers = detect_tickers_in_package(src)

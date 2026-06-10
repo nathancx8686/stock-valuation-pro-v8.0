@@ -10,7 +10,9 @@
 1. 分析 ≠ 报告 — 先完整执行分析，再从结果生成报告
 2. 每个Step的分析结果必须落盘为JSON — 不依赖context记忆
 3. 报告是HANDOFF文件的"可视化" — 不做新分析，只做排版
-4. 一次对话只执行2-3个Step — 防止压缩导致丢失
+4. v10.1 DATA/ANALYSIS split — 表格从 stepN_data.json 引用,
+   LLM token 70% 分配给分析写作, 30% 分配给表格格式化
+5. 分批执行 — Python做数据后可减少到4批, 每批包含更多分析
 ```
 
 ---
@@ -30,7 +32,8 @@ cache/{TICKER}/
   ├── handoff_step13_pre.json  ← Step 13前置 (公司类型, 权重, peers)
   ├── handoff_step13_16.json   ← Steps 13-16 输出 (估值, 锚点, 通道)
   ├── handoff_step17.json      ← Step 17 输出 (情景, 总回报, 结论)
-  ├── step18_validation.log    ← Step 18 输出 (validate_pipeline.py 验证结果)
+  ├── step18_validation.log    ← Step 18a 输出 (validate_pipeline.py 验证结果)
+  ├── report_audit.json        ← Step 18b 输出 (validate_report.py 报告数值审计)
   │
   ├── step5_full_output.md     ← Step 5 完整文本输出 (表格+趋势分析+PE推导)
   ├── step6_full_output.md     ← Step 6 完整文本输出
@@ -45,83 +48,89 @@ cache/{TICKER}/
 
 ---
 
-## 执行分批策略
+## 执行分批策略 (v10.1 — Python预算数据后减少批次)
 
-### Batch 1: 数据准备 + 定性分析
+**关键变化**: Python prepare scripts 已预算所有表格数据 (stepN_data.json),
+LLM 只需格式化表格 + 写分析。Token 节省 ~50%, 可合并更多 Step 到同一批。
+
+### Batch 1: 数据准备 + 定性分析 (Step 0 + 1-4)
 ```
 用户指令: "分析 {TICKER}，执行 Step 0 + Steps 1-4"
 
+执行前: 运行 Python prepare scripts
+  python scripts/step0_prepare.py {TICKER}
+  python scripts/step5_prepare.py {TICKER}   ← 提前准备, Batch 2 直接用
+  python scripts/step6_prepare.py {TICKER}
+  python scripts/step7_prepare.py {TICKER}
+
 执行内容:
-  Step 0: 读取缓存, 计算LTM, 输出确认表 → 保存 handoff_step0.json
-  Step 1-2: 公司定义, 营收结构 →
-  Step 3: 护城河5维度 →              保存 handoff_step1_4.json
-  Step 4: 3 Pros + 3 Cons →          保存 step1_4_full_output.md
+  Step 0: 读取 step0_data.json, 确认 → 保存 handoff_step0.json
+  Step 1-4: 定性分析 pipeline → 保存 handoff_step1_4.json + step1_4_full_output.md
 
-落盘后告知用户: "Batch 1 完成，已保存 handoff_step0.json + handoff_step1_4.json"
+落盘后告知用户: "Batch 1 完成, 4个 stepN_data.json 已预算"
 ```
 
-### Batch 2: 利润表 + 资产负债表
+### Batch 2: 三表完整分析 (Step 5 + 6 + 7 + 8)
 ```
-用户指令: "继续 Step 5 + Step 6"
+用户指令: "继续 Step 5-8"
 
-执行前: 读取 handoff_step0.json (获取LTM数据)
-  Step 5: 完整27步执行 → 保存 handoff_step5.json + step5_full_output.md
-  Step 6: 完整执行 → 保存 handoff_step6.json + step6_full_output.md
+执行前: 读取 step5/6/7_data.json (已由 Python 预算)
 
-落盘后告知用户: "Batch 2 完成"
+  Step 5: 格式化 step5_data.json 表格 + 写趋势分析 + PE解读
+    → 保存 handoff_step5.json + step5_full_output.md
+  Step 6: 格式化 step6_data.json 表格 + 写3条诊断结论
+    → 保存 handoff_step6.json + step6_full_output.md
+  Step 7: 格式化 step7_data.json 表格 + 写3条CF结论
+    → 保存 handoff_step7.json + step7_full_output.md
+  Step 8: 读取 step5/6/7 HANDOFF → 勾稽+评分+verdict
+    → python scripts/step8_prepare.py {TICKER}
+    → 保存 handoff_step8.json + step8_full_output.md
+
+NOTE: 4个Step合并到1批是因为表格来自 JSON, LLM 只写分析。
+      如果 context 仍然紧张, 可拆成 Batch 2a(5+6) + Batch 2b(7+8)。
 ```
 
-### Batch 3: 现金流 + 交叉验证
+### Batch 3: 预测 + WACC + 估值 (Step 9-16)
 ```
-用户指令: "继续 Step 7 + Step 8"
+用户指令: "继续 Step 9-16"
 
-执行前: 读取 handoff_step5.json + handoff_step6.json
-  Step 7: 完整执行 → 保存 handoff_step7.json + step7_full_output.md
-  Step 8: 读取所有前序HANDOFF → 保存 handoff_step8.json + step8_full_output.md
-```
+执行前: 读取所有前序 HANDOFF
 
-### Batch 4: 预测 + WACC
-```
-用户指令: "继续 Step 9-12b + Step 12.5"
-
-执行前: 读取 handoff_step5/6/7/8.json
-  Step 9-12b: LLM填参数 → forecast_engine.py → sanity check
-    → 保存 {ticker}_forecast_params.json (输入)
-    → 保存 {ticker}_forecast_params_forecast_output.json (Python输出)
+  Step 9-12b: LLM填参数(含sourced justification) → forecast_engine.py → sanity check
+    → 保存 forecast_params.json + forecast_output.json
     → 保存 handoff_step9_12.json + step9_12_full_output.md
-  Step 12.5: WACC计算 → 保存 handoff_step12_5.json
-```
-
-### Batch 5: 估值 + 情景
-```
-用户指令: "继续 Step 13-16 + Step 17"
-
-执行前: 读取所有前序HANDOFF
+  Step 12.5: WACC → 保存 handoff_step12_5.json
   Step 13前置: 公司类型→权重 → 保存 handoff_step13_pre.json
-  Step 13-16: LLM填参数 → valuation_engine.py → sanity gates
-    → 保存 {ticker}_valuation_params.json
-    → 保存 {ticker}_valuation_params_valuation_output.json
+  Step 13-16: LLM填参数 → valuation_engine.py → interpretive report
+    → 保存 valuation_params.json + valuation_output.json
     → 保存 handoff_step13_16.json + step13_16_full_output.md
-  Step 17: 情景+总回报+结论 → 保存 handoff_step17.json
 
-### Batch 5b: Pipeline验证 + 报告
-用户指令: "Step 18 验证 + 生成报告"
-  Step 18: python validate_pipeline.py {TICKER}
+NOTE: 预测+估值合并到1批是因为 Python engine 做所有计算,
+      LLM 只填参数理由 + 写解读报告。如 context 紧张, 可拆成两批。
+```
+
+### Batch 4: 情景 + 验证 + 报告 (Step 17-18 + Report)
+```
+用户指令: "Step 17-18 + 生成报告"
+
+  Step 17: 情景分析 + 总回报 + 投资结论
+    → 保存 handoff_step17.json + step17_full_output.md
+  Step 18a: python validate_pipeline.py {TICKER}
     → ALL PASS: 继续生成报告
-    → FAIL: 定位问题，修正参数，重跑受影响步骤
+    → FAIL: 修正后重跑
+  Report: 读取所有 handoff + full_output → 组装 HTML
+    → 保存 {TICKER}_report.html
+  Step 18b: python scripts/validate_report.py {TICKER}     ← 报告数值审计
+    → 21项检查: Price, LTM EPS, PE, FCF Yield, PE P50, G/NG Ratio,
+      Articulation, Health Class, FY+5E EPS, PE/DCF/EV-EBITDA targets,
+      Bull/Base/Bear 5yr targets + annualized returns, 3 cross-step checks
+    → ALL PASS: 审计表自动注入报告末尾, 完成
+    → FAIL: 定位错误源 → 修正HTML或源数据 → 重跑直到 ALL PASS
+    → 输出: report_audit.json + HTML报告内嵌审计section
 ```
 
-### Batch 6: 报告生成
-```
-用户指令: "生成报告"
-
-执行:
-  1. 读取所有 handoff_stepN.json + stepN_full_output.md
-  2. 读取 forecast_output.json + valuation_output.json
-  3. 组装 HTML (不做新分析，只排版)
-  4. 保存 {TICKER}_report.html
-  5. 浏览器打开
-```
+**IMPORTANT**: validate_report.py 是标准流程的一部分,
+不是可选项。每次生成报告后必须运行。
 
 ---
 
@@ -200,21 +209,33 @@ cache/{TICKER}/
 
 ---
 
-## 用户快速指令参考
+## 一键模式 (推荐, v11.0 — master-orchestrator)
 
 ```
-完整分析 (推荐5-6轮对话):
+用户说: "分析 AAPL" 或 "分析 AAPL，完整报告"
+
+→ 自动调用 executors/master-orchestrator.md
+→ 7 Phase 自动执行: 数据验证 → Python准备 → 4个 Subagent (定性/三表/预测估值/情景)
+→ 主线程组装 HTML 报告 → validate_report.py 审计
+→ 用户只等最终结果
+```
+
+## 手动分批模式 (fallback, v10.1)
+
+```
+标准模式 (推荐4轮, v10.1):
+  第1轮: "分析 AAPL，Step 0 + Steps 1-4"    ← 同时跑 Python prepare scripts
+  第2轮: "继续 Step 5-8"                     ← 表格来自 JSON, 专注写分析
+  第3轮: "继续 Step 9-16"                    ← 预测+估值合并, Python engine 算
+  第4轮: "Step 17-18 + 生成报告"             ← 情景+验证+HTML+报告审计
+
+拆分模式 (6轮, 如 context 紧张):
   第1轮: "分析 AAPL，Step 0 + Steps 1-4"
   第2轮: "继续 Step 5 + Step 6"
   第3轮: "继续 Step 7 + Step 8"
   第4轮: "继续 Step 9-12b + Step 12.5"
   第5轮: "继续 Step 13-16 + Step 17"
   第6轮: "Step 18 验证 + 生成报告"
-
-快速模式 (3轮):
-  第1轮: "分析 AAPL，快速模式 Step 0-4"
-  第2轮: "继续 Step 5-8 (合并)"
-  第3轮: "继续 Step 9-18 + 生成报告"
 
 单步调试:
   "只执行 Step 5，完整输出，保存 HANDOFF"

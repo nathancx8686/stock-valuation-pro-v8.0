@@ -21,7 +21,18 @@ Develop bull/base/bear scenarios with scenario-consistent PE multiples, calculat
 - valuation_params.json: pe_percentiles (P10-P90), pe_base_anchors, current_price
 - forecast_params.json: bear/bull revenue growth rates, dividend payout
 - Current dividend: from forecast_output or cache/{TICKER}/dividends.json
+- cache/{TICKER}/earnings_call_summary.json: Management commentary for scenario narratives
 </data_inputs>
+
+**EARNINGS CALL INTEGRATION (MANDATORY for scenario narratives):**
+- Bull case narrative: Must cite at least 1 specific catalyst from earnings call
+  (e.g., new product launch, geographic expansion, margin initiative mentioned by CEO/CFO).
+- Bear case narrative: Must cite at least 1 specific risk from earnings call Q&A
+  (e.g., analyst question about competitive threat, pricing pressure, regulatory risk).
+- Format: "[EC Q#'YY Speaker]: '[specific quote or paraphrase with number]'"
+- Generic narratives without earnings call evidence = REJECTED.
+  "Growth accelerates" → REJECTED. "Growth accelerates driven by AI features (CEO Q2'26: 'on-device AI
+  driving 15% upgrade rate increase')" → ACCEPTED.
 
 <analysis_steps>
 
@@ -52,8 +63,14 @@ Growth CAGR    | Suggested PE Range      | Rationale
 
 ## 17b: Define Three Scenarios
 
-### Bull Case (20% probability)
-1. **Narrative**: 1-2 sentence catalyst (specific, not "everything goes well")
+### Bull Case (20% probability) — ANALYSIS ZONE
+1. **Narrative** (3-5 sentences, MANDATORY — this is LLM's key value-add):
+   - Specific catalyst with quantified impact (not "everything goes well")
+   - MUST cite EC management initiative or strategic plan: "[EC Q#'YY CEO]: '[specific quote]'"
+   - Explain the transmission chain: catalyst → revenue impact → margin impact → EPS impact
+   - Example: "On-device AI drives 15% upgrade rate increase [EC Q2'26 Cook], adding $15B
+     incremental iPhone revenue by FY+5. Combined with Services attach rate improvement
+     (+200bps), GM expands to X%, driving EPS to $X (+X% vs base)."
 2. **Assumptions**: Revenue CAGR, GM trajectory, key driver
 3. **FY+5E EPS**: From forecast_engine bull scenario
 4. **PE**: Mapped from bull growth rate to percentile range
@@ -65,8 +82,15 @@ Growth CAGR    | Suggested PE Range      | Rationale
 3. PE from pe_base_anchors[4] (FY+5E anchor)
 4. Target Price = Base EPS x Base PE
 
-### Bear Case (25% probability)
-1. **Narrative**: What breaks? (specific risk, not "growth slows")
+### Bear Case (25% probability) — ANALYSIS ZONE
+1. **Narrative** (3-5 sentences, MANDATORY — must be genuinely painful):
+   - What specifically breaks? Cite a real risk from EC Q&A or industry analysis.
+   - MUST cite: "[EC Q#'YY Analyst]: '[question about specific risk]'"
+   - Explain the triple-hit chain: growth disappoints → margins compress → PE compresses
+   - Example: "E&S market soft cycle (Amwins index -3.3% Q1'26) deepens to -8% rate decreases.
+     GWP declines 10% as competition intensifies in high-value homeowners [EC Q1'26 Winston:
+     'increased competition']. Combined ratio deteriorates to 85% from cat losses, compressing
+     EPS to $X (-X% vs base). PE falls to P15 (X.Xx) as market prices in structural turn."
 2. **Assumptions**: Revenue CAGR, GM compression, threat
 3. **FY+5E EPS**: From forecast_engine bear scenario
 4. **PE**: Mapped from bear growth rate to percentile range (P15-P30)
@@ -122,14 +146,32 @@ Risk/Reward Ratio: (Bull upside) / (Bear downside) = X.Xx
 | UNDERWEIGHT | 0-5% | Below market, capital better deployed elsewhere |
 | SELL | <0% | Negative expected return |
 
-**Output** (concise):
+**Output** (ANALYSIS ZONE — LLM MUST write thoughtful conclusion):
 ```
 Recommendation: [RATING]
 Expected Return: +X.X%/yr (probability-weighted)
 Risk/Reward: X.Xx (Bull +XX% vs Bear -XX%)
-Key Thesis: [1 sentence]
-Primary Risk: [1 sentence]
+
+Key Thesis (2-3 sentences):
+  [WHY this stock deserves this rating. Cite the 1-2 most compelling data points
+   from the entire 0-16 analysis pipeline. Reference specific numbers.]
+
+Primary Risk (2-3 sentences):
+  [The single biggest threat to the thesis. Quantify the downside scenario.
+   What would change the recommendation? Be specific.]
+
+Catalyst Timeline (1-2 sentences):
+  [When will the thesis be confirmed or refuted? Next earnings? Product launch?
+   Regulatory decision? Give the investor a timeframe to watch.]
 ```
+
+### Minimum Output for Step 17:
+- Bull narrative: 3-5 sentences with EC citation and quantified catalyst
+- Bear narrative: 3-5 sentences with EC citation and triple-hit chain
+- Key Thesis: 2-3 sentences with specific numbers from pipeline
+- Primary Risk: 2-3 sentences with quantified downside
+- Catalyst Timeline: 1-2 sentences
+- Total Step 17 analysis: ~400-600 words
 
 </analysis_steps>
 

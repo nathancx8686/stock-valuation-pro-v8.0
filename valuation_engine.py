@@ -1,27 +1,26 @@
 """
-Valuation Engine v10.0 — Multi-Model Valuation Calculator
-=========================================================
-Architecture: DUAL-TRACK (same philosophy as forecast_engine.py)
-  - LLM fills valuation_params (PE anchors, company type, peer data)
-  - This engine computes ALL valuation math (DCF, PE targets, EV/EBITDA, blending, sanity gates)
-  - Zero qualitative judgment — pure arithmetic
+Valuation Engine v11.0 — Dynamic Multi-Model Valuation Calculator
+=================================================================
+Architecture: DUAL-TRACK + ROUTING (12 company types → type-specific models)
+  - Step 0 auto-detects company type → routing config selects models + weights
+  - LLM fills valuation_params (PE anchors, type-specific multiples, peer data)
+  - This engine computes ALL valuation math — zero qualitative judgment
 
-Inputs:
-  1. valuation_params.json  — LLM-filled parameter sheet
-  2. forecast_output.json   — output from forecast_engine.py (base/bear/bull + wacc)
-
-Output:
-  valuation_output.json — complete valuation with all models, blending, and sanity gates
+Models (10 total, type-routed):
+  1.  PE — Forward PE targets (GAAP/Non-GAAP dual-path)
+  1b. FCF Yield — Price/FCF multiple (optional, any type)
+  2.  DCF — 3-stage discounted cash flow
+  3.  EV/EBITDA — Enterprise value / EBITDA
+  4.  EV/Revenue — For pre-profit companies (Type 4)
+  5.  DDM — Dividend Discount Model (Type 10: utilities)
+  6.  P/TBV — Price/Tangible Book Value (Type 7: banks)
+  7.  P/FFO — Price/FFO (Type 5: REITs)
+  8.  Dividend Yield Target (Type 5: REITs, Type 10: utilities)
+  9.  NAV — Net Asset Value from cap rate (Type 5: REITs)
+  10. Cash Runway + Pipeline rNPV (Type 9: biotech pre-revenue)
 
 Usage:
   python valuation_engine.py <valuation_params.json> <forecast_output.json>
-
-Design principles (from user V4 + v10.0 architecture):
-  - ALL math in Python — LLM reads output JSON verbatim, does ZERO arithmetic
-  - TAM/market-cap hard gate prevents runaway valuations
-  - Low-base distortion guard for turnaround / near-zero EPS situations
-  - Dual-PE divergence audit (GAAP vs Non-GAAP path)
-  - Data flows from HANDOFF chain — never hardcoded
 """
 
 import json
@@ -30,15 +29,105 @@ import os
 import math
 
 # ═══════════════════════════════════════════════════════════════
-# COMPANY TYPE → MODEL WEIGHT MAPPING (from Step 13 前置)
+# COMPANY TYPE → MODEL WEIGHT MAPPING
+# v11.0: Reads from config/valuation_routing.json (7 types + fallback)
+# Fallback to hardcoded defaults if config file missing
 # ═══════════════════════════════════════════════════════════════
-COMPANY_TYPE_WEIGHTS = {
-    1: {"PE": 0.50, "DCF": 0.30, "EV_EBITDA": 0.20, "name": "High-Growth SaaS"},
-    2: {"PE": 0.35, "DCF": 0.40, "EV_EBITDA": 0.25, "name": "Stable SaaS/Platform"},
-    3: {"PE": 0.45, "DCF": 0.30, "EV_EBITDA": 0.25, "name": "Semiconductor/Hardware"},
-    4: {"PE": 0.40, "DCF": 0.35, "EV_EBITDA": 0.25, "name": "Consumer/Defensive"},
-    5: {"PE": 0.00, "DCF": 0.40, "EV_EBITDA": 0.60, "name": "Loss-Making Growth"},
+
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+ROUTING_CONFIG_PATH = os.path.join(SCRIPT_DIR, "config", "valuation_routing.json")
+
+def _load_routing_config():
+    """Load valuation routing config. Returns (types_dict, fallback_dict)."""
+    try:
+        with open(ROUTING_CONFIG_PATH, "r", encoding="utf-8") as f:
+            config = json.load(f)
+        return config.get("types", {}), config.get("fallback", {})
+    except (FileNotFoundError, json.JSONDecodeError) as e:
+        print(f"WARNING: Could not load {ROUTING_CONFIG_PATH}: {e}")
+        print("  Using hardcoded fallback weights.")
+        return {}, {}
+
+_ROUTING_TYPES, _ROUTING_FALLBACK = _load_routing_config()
+
+# Build lookup: type_key → weights dict, and id → type_key
+_TYPE_BY_ID = {}
+_TYPE_BY_KEY = {}
+for type_key, type_config in _ROUTING_TYPES.items():
+    _TYPE_BY_ID[type_config["id"]] = type_key
+    _TYPE_BY_KEY[type_key] = type_config
+
+# Legacy int-based mapping (for backward compatibility with existing params files)
+COMPANY_TYPE_WEIGHTS = {}
+DCF_EXCLUDED_TYPES = set()
+for type_key, type_config in _ROUTING_TYPES.items():
+    tid = type_config["id"]
+    models = type_config.get("models", {})
+    weights = {}
+    for model_name in ["PE", "DCF", "EV_EBITDA", "EV_Revenue", "P_FFO", "P_TBV", "Dividend_Yield", "NAV"]:
+        if model_name in models:
+            weights[model_name] = models[model_name]["weight"] / 100.0
+    weights["name"] = type_config.get("label", type_key)
+    if "DCF" in type_config.get("excluded_models", []):
+        DCF_EXCLUDED_TYPES.add(tid)
+        weights["dcf_note"] = type_config.get("dcf_exclusion_reason", "DCF excluded for this type.")
+    COMPANY_TYPE_WEIGHTS[tid] = weights
+
+# String → int alias mapping (auto-generated from config keys + common aliases)
+COMPANY_TYPE_ALIASES = {}
+_ALIAS_MAP = {
+    "tech_growth": ["saas", "tech", "growth", "high_growth_saas", "semiconductor", "hardware"],
+    "consumer_stable": ["consumer", "defensive", "consumer_defensive", "staples", "discretionary"],
+    "cyclical": ["industrial", "materials", "energy", "mining"],
+    "pre_profit": ["loss_making", "pre_profit", "unprofitable", "hyper_growth"],
+    "reit": ["reit", "real_estate"],
+    "insurance_financial": ["insurance", "financial", "specialty_insurance"],
+    "bank": ["bank", "banking", "commercial_bank"],
+    "pharma": ["pharma", "pharmaceutical", "drug", "big_pharma"],
+    "biotech_prerevenue": ["biotech", "biotech_prerevenue", "clinical_stage", "pre_revenue_biotech"],
+    "utility": ["utility", "utilities", "regulated", "power", "electric"],
+    "asset_light_platform": ["platform", "fintech", "payments", "exchange", "data_platform", "asset_light"],
+    "conglomerate": ["conglomerate", "holding", "diversified", "multi_segment", "sotp"],
 }
+for type_key, aliases in _ALIAS_MAP.items():
+    if type_key in _TYPE_BY_KEY:
+        tid = _TYPE_BY_KEY[type_key]["id"]
+        COMPANY_TYPE_ALIASES[type_key] = tid
+        for alias in aliases:
+            COMPANY_TYPE_ALIASES[alias] = tid
+
+
+def resolve_company_type(raw_type):
+    """Resolve company_type from int, string key, or alias to int."""
+    if isinstance(raw_type, int):
+        return raw_type
+    if isinstance(raw_type, str):
+        try:
+            return int(raw_type)
+        except ValueError:
+            pass
+        return COMPANY_TYPE_ALIASES.get(raw_type.lower().strip(), 2)  # default=consumer_stable
+    return 2  # default
+
+
+def get_routing_config(company_type_int):
+    """Get full routing config for a company type. Returns dict with models, required_analysis, etc."""
+    type_key = _TYPE_BY_ID.get(company_type_int)
+    if type_key and type_key in _TYPE_BY_KEY:
+        return _TYPE_BY_KEY[type_key]
+    return _ROUTING_FALLBACK
+
+
+def get_required_analysis(company_type_int):
+    """Get list of required analysis points for a company type."""
+    config = get_routing_config(company_type_int)
+    return config.get("required_analysis", [])
+
+
+def get_model_ranges(company_type_int):
+    """Get PE/multiple ranges for a company type."""
+    config = get_routing_config(company_type_int)
+    return config.get("models", {})
 
 # ═══════════════════════════════════════════════════════════════
 # UTILITY FUNCTIONS
@@ -480,50 +569,384 @@ def calculate_dcf(forecast_base, wacc_pct, terminal_growth_pct,
 
 def calculate_ev_ebitda(forecast_base, target_multiple, cash_B, debt_B, shares_M):
     """
-    EV/EBITDA valuation. Calculates for both FY+1E (near-term) and FY+5E (terminal).
+    EV/EBITDA valuation. Calculates for all 5 forecast years (FY+1E to FY+5E).
     Target multiple is independent — NOT derived from PE.
     """
-    results = {}
-    for label, year_key in [("near_term", "FY+1E"), ("terminal", "FY+5E")]:
-        ebitda = forecast_base[year_key]["ebitda_B"]
+    per_year = {}
+    for i in range(1, 6):
+        year_key = f"FY+{i}E"
+        fy = forecast_base.get(year_key, {})
+        ebitda = fy.get("ebitda_B", 0)
+        shares = fy.get("shares_M", shares_M)
         ev = ebitda * target_multiple
         equity = ev - debt_B + cash_B
-        per_share = (equity * 1000) / shares_M if shares_M > 0 else 0
+        per_share = (equity * 1000) / shares if shares > 0 else 0
 
-        results[label] = {
-            "year": year_key,
+        per_year[year_key] = {
             "ebitda_B": round(ebitda, 2),
             "target_multiple": target_multiple,
             "target_ev_B": round(ev, 2),
             "equity_value_B": round(equity, 2),
             "per_share": round(per_share, 2),
         }
+    # Keep near_term/terminal for backward compatibility
+    results = {
+        "per_year": per_year,
+        "near_term": {**per_year.get("FY+1E", {}), "year": "FY+1E"},
+        "terminal": {**per_year.get("FY+5E", {}), "year": "FY+5E"},
+    }
     return results
 
 
 # ═══════════════════════════════════════════════════════════════
-# MODEL BLENDING
+# MODEL 4: EV/REVENUE (Pre-Profit companies)
 # ═══════════════════════════════════════════════════════════════
 
-def compare_models(pe_result, dcf_result, ev_result, current_price, fcf_result=None):
+def calculate_ev_revenue(forecast_base, target_multiple, cash_B, debt_B, shares_M):
     """
-    Compare PE/DCF/EV/FCF targets independently — NO blending/weighting.
-    Identifies divergences and provides diagnostic reasoning hints.
+    EV/Revenue valuation for pre-profit companies.
+    Calculates for all 5 forecast years (FY+1E to FY+5E).
     """
-    pe_price = pe_result["target_12m"]
-    dcf_price = dcf_result["dcf_per_share"] if dcf_result.get("valid", True) else 0
-    ev_price = ev_result["near_term"]["per_share"]
-    fcf_price = fcf_result["target_12m"] if fcf_result else 0
+    per_year = {}
+    for i in range(1, 6):
+        year_key = f"FY+{i}E"
+        fy = forecast_base.get(year_key, {})
+        rev = fy.get("revenue_B", 0)
+        shares = fy.get("shares_M", shares_M)
+        ev = rev * target_multiple
+        equity = ev - debt_B + cash_B
+        per_share = (equity * 1000) / shares if shares > 0 else 0
 
+        per_year[year_key] = {
+            "revenue_B": round(rev, 2),
+            "target_multiple": target_multiple,
+            "target_ev_B": round(ev, 2),
+            "equity_value_B": round(equity, 2),
+            "per_share": round(per_share, 2),
+        }
+    results = {
+        "per_year": per_year,
+        "near_term": {**per_year.get("FY+1E", {}), "year": "FY+1E"},
+        "terminal": {**per_year.get("FY+5E", {}), "year": "FY+5E"},
+    }
+    return results
+
+
+# ═══════════════════════════════════════════════════════════════
+# MODEL 5: DDM — Dividend Discount Model (Utilities)
+# ═══════════════════════════════════════════════════════════════
+
+def calculate_ddm(current_dps, dividend_growth_pct, ke_pct, current_price,
+                  stage1_years=5, stage1_growth_pct=None, stage2_growth_pct=None):
+    """
+    2-stage DDM: explicit high-growth period + Gordon terminal.
+
+    Args:
+        current_dps: current annual dividend per share (LTM)
+        dividend_growth_pct: long-term (terminal) dividend growth rate (%)
+        ke_pct: cost of equity (%)
+        current_price: for vs-current comparison
+        stage1_years: years of higher growth (default 5)
+        stage1_growth_pct: near-term dividend growth rate (%). If None, uses dividend_growth_pct.
+        stage2_growth_pct: terminal growth. If None, uses dividend_growth_pct.
+    """
+    ke = ke_pct / 100.0
+    g1 = (stage1_growth_pct or dividend_growth_pct) / 100.0
+    g2 = (stage2_growth_pct or dividend_growth_pct) / 100.0
+
+    if ke <= g2:
+        return {"error": f"Ke ({ke_pct}%) <= terminal g ({g2*100:.1f}%), DDM invalid", "per_share": 0, "valid": False}
+
+    # Stage 1: PV of explicit dividends
+    pv_stage1 = 0
+    div = current_dps
+    div_schedule = []
+    for yr in range(1, stage1_years + 1):
+        div = div * (1 + g1)
+        pv = div * pv_factor(ke, yr)
+        pv_stage1 += pv
+        div_schedule.append({"year": yr, "dividend": round(div, 3), "pv": round(pv, 3)})
+
+    # Stage 2: Gordon terminal value at end of Stage 1
+    terminal_div = div * (1 + g2)
+    terminal_value = terminal_div / (ke - g2)
+    pv_tv = terminal_value * pv_factor(ke, stage1_years)
+
+    intrinsic = pv_stage1 + pv_tv
+    vs_current = ((intrinsic - current_price) / current_price * 100) if current_price > 0 else 0
+
+    return {
+        "current_dps": current_dps,
+        "stage1_growth_pct": round(g1 * 100, 1),
+        "stage2_growth_pct": round(g2 * 100, 1),
+        "ke_pct": ke_pct,
+        "pv_stage1": round(pv_stage1, 2),
+        "terminal_value": round(terminal_value, 2),
+        "pv_terminal": round(pv_tv, 2),
+        "tv_pct": round(pv_tv / intrinsic * 100, 1) if intrinsic > 0 else 0,
+        "per_share": round(intrinsic, 2),
+        "vs_current_pct": round(vs_current, 1),
+        "implied_yield": round(current_dps / intrinsic * 100, 2) if intrinsic > 0 else 0,
+        "div_schedule": div_schedule,
+        "valid": True,
+    }
+
+
+# ═══════════════════════════════════════════════════════════════
+# MODEL 6: P/TBV — Price/Tangible Book Value (Banks)
+# ═══════════════════════════════════════════════════════════════
+
+def calculate_p_tbv(tbv_per_share, target_multiple, roe_pct, coe_pct, current_price,
+                    tbv_growth_pct=None, years_forward=5):
+    """
+    P/TBV valuation for banks. Justified P/TBV = (ROE - g) / (COE - g).
+
+    Args:
+        tbv_per_share: current tangible book value per share
+        target_multiple: LLM-selected P/TBV target (from routing range)
+        roe_pct: sustainable ROE (%)
+        coe_pct: cost of equity (%)
+        current_price: for comparison
+        tbv_growth_pct: expected TBV/share CAGR (%). If None, estimated from retained earnings.
+        years_forward: projection horizon
+    """
+    roe = roe_pct / 100.0
+    coe = coe_pct / 100.0
+
+    # Justified P/TBV (Gordon-based)
+    # Assume payout ratio ~40% for banks → g = ROE × retention
+    retention = 0.60  # typical bank
+    implied_g = roe * retention
+    justified_ptbv = (roe - implied_g) / (coe - implied_g) if coe > implied_g else None
+
+    # Target price from simple multiple
+    target_price = tbv_per_share * target_multiple
+
+    # Forward TBV projection
+    tbv_g = (tbv_growth_pct or implied_g * 100) / 100.0
+    forward_tbv = tbv_per_share * ((1 + tbv_g) ** years_forward)
+    forward_target = forward_tbv * target_multiple
+    forward_pv = forward_target * pv_factor(coe, years_forward)
+
+    vs_current = ((target_price - current_price) / current_price * 100) if current_price > 0 else 0
+
+    return {
+        "tbv_per_share": round(tbv_per_share, 2),
+        "target_ptbv": target_multiple,
+        "justified_ptbv": round(justified_ptbv, 2) if justified_ptbv else None,
+        "roe_pct": roe_pct,
+        "coe_pct": coe_pct,
+        "implied_g_pct": round(implied_g * 100, 1),
+        "current_ptbv": round(current_price / tbv_per_share, 2) if tbv_per_share > 0 else None,
+        "per_share": round(target_price, 2),
+        "vs_current_pct": round(vs_current, 1),
+        "forward_tbv_5yr": round(forward_tbv, 2),
+        "forward_target_5yr": round(forward_target, 2),
+        "forward_pv_5yr": round(forward_pv, 2),
+        "valid": True,
+    }
+
+
+# ═══════════════════════════════════════════════════════════════
+# MODEL 7: P/FFO — Price/FFO (REITs)
+# ═══════════════════════════════════════════════════════════════
+
+def calculate_p_ffo(ffo_per_share, target_multiple, current_price,
+                    affo_per_share=None, ffo_growth_pct=None, ke_pct=None):
+    """
+    P/FFO valuation for REITs. FFO = Net Income + D&A - gains on property sales.
+
+    Args:
+        ffo_per_share: LTM FFO per share (or FY+1E estimate)
+        target_multiple: P/FFO target (from routing range 12-25x)
+        current_price: for comparison
+        affo_per_share: Adjusted FFO (FFO - maintenance CapEx). More conservative.
+        ffo_growth_pct: expected FFO/share growth (for forward projection)
+        ke_pct: cost of equity for PV
+    """
+    target = ffo_per_share * target_multiple
+    current_pffo = current_price / ffo_per_share if ffo_per_share > 0 else None
+    vs_current = ((target - current_price) / current_price * 100) if current_price > 0 else 0
+
+    result = {
+        "ffo_per_share": round(ffo_per_share, 2),
+        "target_pffo": target_multiple,
+        "current_pffo": round(current_pffo, 1) if current_pffo else None,
+        "per_share": round(target, 2),
+        "vs_current_pct": round(vs_current, 1),
+        "valid": True,
+    }
+
+    # AFFO cross-check
+    if affo_per_share and affo_per_share > 0:
+        affo_target = affo_per_share * target_multiple
+        ffo_affo_gap = round((ffo_per_share - affo_per_share) / ffo_per_share * 100, 1)
+        result["affo_per_share"] = round(affo_per_share, 2)
+        result["affo_target"] = round(affo_target, 2)
+        result["ffo_affo_gap_pct"] = ffo_affo_gap
+        result["affo_note"] = "Large gap" if ffo_affo_gap > 20 else "Normal"
+
+    # Forward projection
+    if ffo_growth_pct and ke_pct:
+        g = ffo_growth_pct / 100.0
+        ffo_5yr = ffo_per_share * ((1 + g) ** 5)
+        target_5yr = ffo_5yr * target_multiple
+        pv_5yr = target_5yr * pv_factor(ke_pct / 100.0, 5)
+        result["ffo_5yr"] = round(ffo_5yr, 2)
+        result["target_5yr"] = round(target_5yr, 2)
+        result["pv_5yr"] = round(pv_5yr, 2)
+
+    return result
+
+
+# ═══════════════════════════════════════════════════════════════
+# MODEL 8: Dividend Yield Target (REITs, Utilities)
+# ═══════════════════════════════════════════════════════════════
+
+def calculate_dividend_yield_target(current_dps, target_yield_pct, current_price,
+                                    dps_growth_pct=None, ke_pct=None):
+    """
+    Simple yield-based valuation: Price = DPS / Target Yield.
+    Used for REITs (required 90% payout) and utilities.
+    """
+    target_yield = target_yield_pct / 100.0
+    target_price = current_dps / target_yield if target_yield > 0 else 0
+    current_yield = (current_dps / current_price * 100) if current_price > 0 else 0
+    vs_current = ((target_price - current_price) / current_price * 100) if current_price > 0 else 0
+
+    result = {
+        "current_dps": round(current_dps, 2),
+        "current_yield_pct": round(current_yield, 2),
+        "target_yield_pct": target_yield_pct,
+        "per_share": round(target_price, 2),
+        "vs_current_pct": round(vs_current, 1),
+        "valid": True,
+    }
+
+    # Forward yield if growth provided
+    if dps_growth_pct and ke_pct:
+        g = dps_growth_pct / 100.0
+        dps_5yr = current_dps * ((1 + g) ** 5)
+        target_5yr = dps_5yr / target_yield if target_yield > 0 else 0
+        pv_5yr = target_5yr * pv_factor(ke_pct / 100.0, 5)
+        result["dps_5yr"] = round(dps_5yr, 2)
+        result["target_5yr"] = round(target_5yr, 2)
+        result["pv_5yr"] = round(pv_5yr, 2)
+
+    return result
+
+
+# ═══════════════════════════════════════════════════════════════
+# MODEL 9: NAV — Net Asset Value (REITs)
+# ═══════════════════════════════════════════════════════════════
+
+def calculate_nav(noi_B, cap_rate_pct, other_assets_B, total_debt_B, shares_M, current_price):
+    """
+    NAV = (NOI / Cap Rate) + Other Assets - Debt, then per share.
+    Used for REITs where underlying property value is the anchor.
+
+    Args:
+        noi_B: Net Operating Income ($B) — property-level income
+        cap_rate_pct: capitalization rate (%)
+        other_assets_B: cash + other non-property assets ($B)
+        total_debt_B: total debt ($B)
+        shares_M: diluted shares (millions)
+        current_price: for premium/discount calc
+    """
+    cap_rate = cap_rate_pct / 100.0
+    if cap_rate <= 0:
+        return {"error": "Cap rate must be > 0", "per_share": 0, "valid": False}
+
+    property_value = noi_B / cap_rate
+    gross_asset_value = property_value + other_assets_B
+    nav = gross_asset_value - total_debt_B
+    per_share = (nav * 1000) / shares_M if shares_M > 0 else 0
+
+    premium_discount = ((current_price - per_share) / per_share * 100) if per_share > 0 else 0
+
+    return {
+        "noi_B": round(noi_B, 2),
+        "cap_rate_pct": cap_rate_pct,
+        "implied_property_value_B": round(property_value, 2),
+        "other_assets_B": round(other_assets_B, 2),
+        "gross_asset_value_B": round(gross_asset_value, 2),
+        "total_debt_B": round(total_debt_B, 2),
+        "nav_B": round(nav, 2),
+        "per_share": round(per_share, 2),
+        "current_premium_discount_pct": round(premium_discount, 1),
+        "note": "Premium" if premium_discount > 0 else "Discount",
+        "valid": True,
+    }
+
+
+# ═══════════════════════════════════════════════════════════════
+# MODEL 10: Cash Runway (Biotech Pre-Revenue)
+# ═══════════════════════════════════════════════════════════════
+
+def calculate_cash_runway(cash_B, quarterly_burn_B, shares_M, current_price,
+                          pipeline_rnpv_per_share=None):
+    """
+    Floor valuation for pre-revenue biotechs.
+    Cash per share = floor if pipeline fails.
+    Cash runway = quarters before capital raise needed.
+
+    Args:
+        cash_B: cash + short-term investments ($B)
+        quarterly_burn_B: average quarterly cash burn ($B, positive number)
+        shares_M: diluted shares (millions)
+        current_price: for comparison
+        pipeline_rnpv_per_share: risk-adjusted NPV of pipeline (LLM-provided, optional)
+    """
+    cash_per_share = (cash_B * 1000) / shares_M if shares_M > 0 else 0
+    runway_quarters = cash_B / quarterly_burn_B if quarterly_burn_B > 0 else 999
+    runway_years = runway_quarters / 4
+
+    # Premium over cash = implied pipeline value
+    pipeline_implied = current_price - cash_per_share if current_price > cash_per_share else 0
+
+    result = {
+        "cash_B": round(cash_B, 2),
+        "quarterly_burn_B": round(quarterly_burn_B, 3),
+        "cash_per_share": round(cash_per_share, 2),
+        "runway_quarters": round(runway_quarters, 1),
+        "runway_years": round(runway_years, 1),
+        "needs_raise_within_2yr": runway_quarters < 8,
+        "pipeline_value_implied": round(pipeline_implied, 2),
+        "valid": True,
+    }
+
+    # If pipeline rNPV provided, compute total value
+    if pipeline_rnpv_per_share is not None:
+        total = cash_per_share + pipeline_rnpv_per_share
+        vs_current = ((total - current_price) / current_price * 100) if current_price > 0 else 0
+        result["pipeline_rnpv_per_share"] = round(pipeline_rnpv_per_share, 2)
+        result["per_share"] = round(total, 2)
+        result["vs_current_pct"] = round(vs_current, 1)
+    else:
+        result["per_share"] = round(cash_per_share, 2)  # floor value only
+        vs_current = ((cash_per_share - current_price) / current_price * 100) if current_price > 0 else 0
+        result["vs_current_pct"] = round(vs_current, 1)
+
+    return result
+
+
+# ═══════════════════════════════════════════════════════════════
+# MODEL BLENDING (v11.0: Dynamic — handles all model types)
+# ═══════════════════════════════════════════════════════════════
+
+def compare_models_dynamic(model_results, current_price):
+    """
+    v11.0: Compare ANY set of models dynamically — works for all 12 company types.
+    model_results: dict of {"model_name": {"per_share": float, ...}, ...}
+    Each model result must have a "per_share" key.
+    """
     models = {}
-    if pe_price > 0:
-        models["PE"] = pe_price
-    if fcf_price > 0:
-        models["FCF"] = fcf_price
-    if dcf_price > 0:
-        models["DCF"] = dcf_price
-    if ev_price > 0:
-        models["EV_EBITDA"] = ev_price
+    for name, result in model_results.items():
+        if result is None:
+            continue
+        price = _extract_price(name, result)
+        if price and price > 0:
+            models[name] = price
 
     # Pairwise divergence analysis
     divergences = []
@@ -547,30 +970,13 @@ def compare_models(pe_result, dcf_result, ev_result, current_price, fcf_result=N
     else:
         variance = 0
 
-    # Divergence diagnostic hints
+    # Divergence diagnostic hints (dynamic — check any pair with >30% gap)
     diagnostics = []
-    if pe_price > 0 and dcf_price > 0:
-        pe_dcf_diff = abs(pe_price - dcf_price) / min(pe_price, dcf_price) * 100
-        if pe_dcf_diff > 30:
-            if pe_price > dcf_price:
-                diagnostics.append("PE >> DCF: 市场给予高增长溢价，但现金流无法支撑 — 检查 terminal value 假设或 PE 是否偏高")
-            else:
-                diagnostics.append("DCF >> PE: 现金流强但市场不给高PE — 可能存在增长担忧或 WACC 偏低")
-    if ev_price > 0 and dcf_price > 0:
-        ev_dcf_diff = abs(ev_price - dcf_price) / min(ev_price, dcf_price) * 100
-        if ev_dcf_diff > 30:
-            diagnostics.append("EV/EBITDA vs DCF 分歧大: 检查 EV multiple 是否对标了正确的同行")
-    if fcf_price > 0 and pe_price > 0:
-        fcf_pe_diff = abs(fcf_price - pe_price) / min(fcf_price, pe_price) * 100
-        if fcf_pe_diff > 20:
-            if fcf_price > pe_price:
-                diagnostics.append("FCF >> PE: FCF yield锚定偏低（偏贵），或 FCF conversion > 100% 推高了现金流估值")
-            else:
-                diagnostics.append("PE >> FCF: FCF yield锚定偏高（偏保守），或 SBC/CapEx侵蚀现金流导致FCF估值折价")
-    if fcf_price > 0 and dcf_price > 0:
-        fcf_dcf_diff = abs(fcf_price - dcf_price) / min(fcf_price, dcf_price) * 100
-        if fcf_dcf_diff > 30:
-            diagnostics.append("FCF Multiple vs DCF 分歧大: 倍数法隐含的perpetual g 与 DCF terminal growth 不一致")
+    for div in divergences:
+        if div["divergence_pct"] > 30:
+            pair = div["model_pair"]
+            higher = div["higher_model"]
+            diagnostics.append(f"{pair}: {div['prices']} ({div['divergence_pct']:.0f}% gap, {higher} higher)")
 
     # Confidence based on model agreement
     if variance < 15:
@@ -589,10 +995,6 @@ def compare_models(pe_result, dcf_result, ev_result, current_price, fcf_result=N
 
     return {
         "models": {k: round(v, 2) for k, v in models.items()},
-        "pe_price": round(pe_price, 2),
-        "fcf_price": round(fcf_price, 2),
-        "dcf_price": round(dcf_price, 2),
-        "ev_price": round(ev_price, 2),
         "vs_current": model_vs_current,
         "divergences": divergences,
         "max_divergence_pct": round(variance, 1),
@@ -601,27 +1003,112 @@ def compare_models(pe_result, dcf_result, ev_result, current_price, fcf_result=N
     }
 
 
-def blend_models(pe_result, dcf_result, ev_result, company_type,
-                 current_price, custom_weights=None):
+def _extract_price(model_name, result):
+    """Extract per-share price from a model result dict (handles different structures)."""
+    if not result:
+        return 0
+    # Direct per_share field (DDM, P/TBV, P/FFO, Dividend_Yield, NAV, Cash_Runway, EV/Revenue)
+    if "per_share" in result:
+        return result["per_share"]
+    # PE model: target_12m
+    if "target_12m" in result:
+        return result["target_12m"]
+    # DCF model: dcf_per_share
+    if "dcf_per_share" in result:
+        return result["dcf_per_share"] if result.get("valid", True) else 0
+    # EV/EBITDA model: near_term.per_share
+    if "near_term" in result and isinstance(result["near_term"], dict):
+        return result["near_term"].get("per_share", 0)
+    return 0
+
+
+def compare_models(pe_result, dcf_result, ev_result, current_price, fcf_result=None):
+    """Legacy wrapper — calls compare_models_dynamic for backward compatibility."""
+    model_results = {"PE": pe_result, "DCF": dcf_result, "EV_EBITDA": ev_result}
+    if fcf_result:
+        model_results["FCF"] = fcf_result
+    result = compare_models_dynamic(model_results, current_price)
+    # Add legacy fields
+    result["pe_price"] = _extract_price("PE", pe_result)
+    result["fcf_price"] = _extract_price("FCF", fcf_result) if fcf_result else 0
+    result["dcf_price"] = _extract_price("DCF", dcf_result)
+    result["ev_price"] = _extract_price("EV_EBITDA", ev_result)
+    return result
+
+
+def blend_models_dynamic(model_results, company_type, current_price, custom_weights=None):
     """
-    DEPRECATED — kept for backward compatibility with report generator.
-    Calls compare_models and adds a simple average as reference only.
+    v11.0: Dynamic blending — works with any set of models from routing config.
+    model_results: {"PE": result, "DCF": result, "DDM": result, ...}
+    Reads weights from COMPANY_TYPE_WEIGHTS (loaded from routing config).
     """
-    comparison = compare_models(pe_result, dcf_result, ev_result, current_price)
-    valid_prices = [v for v in comparison["models"].values() if v > 0]
-    simple_avg = sum(valid_prices) / len(valid_prices) if valid_prices else 0
-    vs_current = ((simple_avg - current_price) / current_price * 100) if current_price > 0 else 0
+    comparison = compare_models_dynamic(model_results, current_price)
+
+    # Get type config
+    type_int = resolve_company_type(company_type)
+    type_info = COMPANY_TYPE_WEIGHTS.get(type_int, {})
+    excluded = DCF_EXCLUDED_TYPES  # set of type_ints where DCF is excluded
+
+    # Get config weights (all models)
+    config_weights = {}
+    for model_name in type_info:
+        if model_name in ("name", "dcf_note"):
+            continue
+        config_weights[model_name] = type_info[model_name]
+
+    weights = custom_weights if custom_weights else config_weights
+
+    # Filter to models that produced valid prices and are not excluded
+    excluded_models_for_type = set()
+    routing = get_routing_config(type_int)
+    for em in routing.get("excluded_models", []):
+        excluded_models_for_type.add(em)
+
+    model_prices = {}
+    for name, price in comparison["models"].items():
+        if price > 0 and name not in excluded_models_for_type:
+            model_prices[name] = price
+
+    # Redistribute weights for active models only
+    active_weights = {k: weights.get(k, 0) for k in model_prices}
+    total_w = sum(active_weights.values())
+    if total_w > 0:
+        active_weights = {k: v / total_w for k, v in active_weights.items()}
+
+    # Weighted average
+    blended = sum(model_prices[k] * active_weights[k] for k in model_prices) if model_prices else 0
+    vs_current = ((blended - current_price) / current_price * 100) if current_price > 0 else 0
+
+    excluded_note = ""
+    for em in excluded_models_for_type:
+        if em in comparison["models"]:
+            excluded_note += f"{em} excluded from blend (ref only). "
 
     return {
-        "pe_price": comparison["pe_price"],
-        "dcf_price": comparison["dcf_price"],
-        "ev_price": comparison["ev_price"],
-        "blended_target": round(simple_avg, 2),  # simple average, NOT weighted
+        "model_prices": {k: round(v, 2) for k, v in comparison["models"].items()},
+        "blended_target": round(blended, 2),
         "vs_current_pct": round(vs_current, 1),
         "model_variance_pct": comparison["max_divergence_pct"],
         "confidence": comparison["confidence"],
-        "note": "Simple average for reference only — each model should be evaluated independently",
+        "weights_used": {k: round(v, 2) for k, v in active_weights.items()},
+        "excluded_models": list(excluded_models_for_type),
+        "excluded_note": excluded_note.strip(),
+        "diagnostics": comparison["diagnostics"],
+        "note": f"Weighted by {routing.get('label', f'Type {type_int}')}",
     }
+
+
+def blend_models(pe_result, dcf_result, ev_result, company_type,
+                 current_price, custom_weights=None):
+    """Legacy wrapper — calls blend_models_dynamic for backward compatibility."""
+    model_results = {"PE": pe_result, "DCF": dcf_result, "EV_EBITDA": ev_result}
+    result = blend_models_dynamic(model_results, company_type, current_price, custom_weights)
+    # Add legacy fields
+    result["pe_price"] = _extract_price("PE", pe_result)
+    result["dcf_price"] = _extract_price("DCF", dcf_result)
+    result["ev_price"] = _extract_price("EV_EBITDA", ev_result)
+    result["dcf_excluded"] = resolve_company_type(company_type) in DCF_EXCLUDED_TYPES
+    return result
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -806,8 +1293,9 @@ def run_sanity_gates(blended, pe_result, dcf_result, forecast_base,
 
 def run_valuation(val_params, forecast_output):
     """
-    Master valuation pipeline. Takes LLM-filled params + forecast engine output.
-    Returns complete valuation with all models, blending, scenarios, and gates.
+    Master valuation pipeline. v11.0: Dynamic model selection based on company type.
+    Takes LLM-filled params + forecast engine output.
+    Returns complete valuation with all active models, dynamic blending, scenarios, and gates.
     """
     p = val_params
     base = forecast_output["base_case"]
@@ -818,22 +1306,33 @@ def run_valuation(val_params, forecast_output):
     wacc_pct = p.get("wacc_pct", wacc_data.get("wacc", 9.0))
     ke_pct = p.get("ke_pct", wacc_data.get("ke", wacc_pct))
     tg_pct = p.get("terminal_growth_pct", meta.get("terminal_growth_rate", 3.0))
-    company_type = p.get("company_type", 4)
-    shares_fy1 = base["FY+1E"]["ending_shares_M"]
+    company_type = resolve_company_type(p.get("company_type", 4))
+    shares_fy1 = base.get("FY+1E", {}).get("ending_shares_M", p.get("shares_M", 1))
 
-    # ── Model 1: PE ──
-    pe = calculate_pe_targets(
-        forecast_base=base,
-        pe_anchors=p["pe_base_anchors"],
-        gaap_nongaap_ratio_hist=p.get("gaap_nongaap_ratio_historical", 0.93),
-        ke_pct=ke_pct,
-        current_price=current_price,
-        ust_10yr_pct=p.get("interest_rate_10yr_ust", 4.3),
-    )
+    # Get routing config to know which models to run
+    routing = get_routing_config(company_type)
+    active_models = set(routing.get("models", {}).keys())
+    excluded = set(routing.get("excluded_models", []))
 
-    # ── Model 1b: FCF Yield (if params provided) ──
+    # ── Collect all model results ──
+    all_models = {}
+
+    # PE (Types 1,2,3,6,7,8,10,11,12 — most types)
+    pe = None
+    if "PE" in active_models and "PE" not in excluded and p.get("pe_base_anchors"):
+        pe = calculate_pe_targets(
+            forecast_base=base,
+            pe_anchors=p["pe_base_anchors"],
+            gaap_nongaap_ratio_hist=p.get("gaap_nongaap_ratio_historical", 0.93),
+            ke_pct=ke_pct,
+            current_price=current_price,
+            ust_10yr_pct=p.get("interest_rate_10yr_ust", 4.3),
+        )
+        all_models["PE"] = pe
+
+    # FCF Yield (optional, any type)
     fcf_model = None
-    fcf_yield_anchors = p.get("fcf_yield_anchors")  # list of 5 target yields in %
+    fcf_yield_anchors = p.get("fcf_yield_anchors")
     if fcf_yield_anchors:
         fcf_model = calculate_fcf_targets(
             forecast_base=base,
@@ -845,110 +1344,228 @@ def run_valuation(val_params, forecast_output):
             historical_pfcf_median=p.get("historical_pfcf_median"),
             ltm_fcf_growth_pct=p.get("ltm_fcf_growth_pct"),
         )
+        all_models["FCF"] = fcf_model
 
-    # ── Model 2: DCF (3-stage with projection table) ──
-    dcf = calculate_dcf(
-        forecast_base=base,
-        wacc_pct=wacc_pct,
-        terminal_growth_pct=tg_pct,
-        cash_B=p["cash_B"],
-        debt_B=p["total_debt_B"],
-        shares_M=shares_fy1,
-        stage2_decay_factor=p.get("dcf_stage2_decay_factor", 0.80),
-        minority_interest_B=p.get("minority_interest_B", 0.0),
-        historical_actuals=p.get("dcf_historical_actuals", None),
-    )
+    # DCF (Types 1,2,3,4,8,11 — excluded for REIT, insurance, bank, utility, conglomerate)
+    dcf = None
+    if "DCF" in active_models and "DCF" not in excluded:
+        dcf = calculate_dcf(
+            forecast_base=base,
+            wacc_pct=wacc_pct,
+            terminal_growth_pct=tg_pct,
+            cash_B=p.get("cash_B", 0),
+            debt_B=p.get("total_debt_B", 0),
+            shares_M=shares_fy1,
+            stage2_decay_factor=p.get("dcf_stage2_decay_factor", 0.80),
+            minority_interest_B=p.get("minority_interest_B", 0.0),
+            historical_actuals=p.get("dcf_historical_actuals", None),
+        )
+        all_models["DCF"] = dcf
 
-    # ── Model 3: EV/EBITDA ──
-    ev = calculate_ev_ebitda(
-        forecast_base=base,
-        target_multiple=p["ev_ebitda_target_multiple"],
-        cash_B=p["cash_B"],
-        debt_B=p["total_debt_B"],
-        shares_M=shares_fy1,
-    )
+    # EV/EBITDA (Types 1,2,3,6,8,10,11,12)
+    ev = None
+    if "EV_EBITDA" in active_models and "EV_EBITDA" not in excluded and p.get("ev_ebitda_target_multiple"):
+        ev = calculate_ev_ebitda(
+            forecast_base=base,
+            target_multiple=p["ev_ebitda_target_multiple"],
+            cash_B=p.get("cash_B", 0),
+            debt_B=p.get("total_debt_B", 0),
+            shares_M=shares_fy1,
+        )
+        all_models["EV_EBITDA"] = ev
 
-    # ── Model Comparison (no weighting) ──
-    comparison = compare_models(
-        pe_result=pe, dcf_result=dcf, ev_result=ev,
-        current_price=current_price,
-        fcf_result=fcf_model,
-    )
+    # EV/Revenue (Type 4: pre-profit)
+    ev_rev = None
+    if "EV_Revenue" in active_models and "EV_Revenue" not in excluded and p.get("ev_revenue_target_multiple"):
+        ev_rev = calculate_ev_revenue(
+            forecast_base=base,
+            target_multiple=p["ev_revenue_target_multiple"],
+            cash_B=p.get("cash_B", 0),
+            debt_B=p.get("total_debt_B", 0),
+            shares_M=shares_fy1,
+        )
+        all_models["EV_Revenue"] = ev_rev
 
-    # ── Legacy blended (for backward compat with report generator) ──
-    blended = blend_models(
-        pe_result=pe, dcf_result=dcf, ev_result=ev,
-        company_type=company_type,
-        current_price=current_price,
+    # DDM (Type 10: utility)
+    ddm = None
+    if "DDM" in active_models and "DDM" not in excluded and p.get("current_dps"):
+        ddm = calculate_ddm(
+            current_dps=p["current_dps"],
+            dividend_growth_pct=p.get("dividend_growth_pct", 3.0),
+            ke_pct=ke_pct,
+            current_price=current_price,
+            stage1_growth_pct=p.get("ddm_stage1_growth_pct"),
+            stage2_growth_pct=p.get("ddm_stage2_growth_pct"),
+        )
+        all_models["DDM"] = ddm
+
+    # P/TBV (Type 7: bank)
+    p_tbv = None
+    if "P_TBV" in active_models and "P_TBV" not in excluded and p.get("tbv_per_share"):
+        p_tbv = calculate_p_tbv(
+            tbv_per_share=p["tbv_per_share"],
+            target_multiple=p.get("ptbv_target_multiple", 1.5),
+            roe_pct=p.get("roe_pct", 12.0),
+            coe_pct=ke_pct,
+            current_price=current_price,
+            tbv_growth_pct=p.get("tbv_growth_pct"),
+        )
+        all_models["P_TBV"] = p_tbv
+
+    # P/FFO (Type 5: REIT)
+    p_ffo = None
+    if "P_FFO" in active_models and "P_FFO" not in excluded and p.get("ffo_per_share"):
+        p_ffo = calculate_p_ffo(
+            ffo_per_share=p["ffo_per_share"],
+            target_multiple=p.get("pffo_target_multiple", 18.0),
+            current_price=current_price,
+            affo_per_share=p.get("affo_per_share"),
+            ffo_growth_pct=p.get("ffo_growth_pct"),
+            ke_pct=ke_pct,
+        )
+        all_models["P_FFO"] = p_ffo
+
+    # Dividend Yield Target (Type 5: REIT)
+    div_yield = None
+    if "Dividend_Yield" in active_models and "Dividend_Yield" not in excluded and p.get("current_dps"):
+        div_yield = calculate_dividend_yield_target(
+            current_dps=p["current_dps"],
+            target_yield_pct=p.get("target_dividend_yield_pct", 4.5),
+            current_price=current_price,
+            dps_growth_pct=p.get("dps_growth_pct"),
+            ke_pct=ke_pct,
+        )
+        all_models["Dividend_Yield"] = div_yield
+
+    # NAV (Type 5: REIT)
+    nav = None
+    if "NAV" in active_models and "NAV" not in excluded and p.get("noi_B"):
+        nav = calculate_nav(
+            noi_B=p["noi_B"],
+            cap_rate_pct=p.get("cap_rate_pct", 5.5),
+            other_assets_B=p.get("other_assets_B", 0),
+            total_debt_B=p.get("total_debt_B", 0),
+            shares_M=shares_fy1,
+            current_price=current_price,
+        )
+        all_models["NAV"] = nav
+
+    # Cash Runway (Type 9: biotech pre-revenue)
+    cash_runway = None
+    if "Cash_Runway" in active_models and "Cash_Runway" not in excluded:
+        cash_runway = calculate_cash_runway(
+            cash_B=p.get("cash_B", 0),
+            quarterly_burn_B=p.get("quarterly_burn_B", 0),
+            shares_M=shares_fy1,
+            current_price=current_price,
+            pipeline_rnpv_per_share=p.get("pipeline_rnpv_per_share"),
+        )
+        all_models["Cash_Runway"] = cash_runway
+
+    # ── Dynamic Model Comparison ──
+    comparison = compare_models_dynamic(all_models, current_price)
+
+    # ── Dynamic Blending ──
+    blended = blend_models_dynamic(
+        all_models, company_type, current_price,
         custom_weights=p.get("model_weights_override"),
     )
 
-    # ── Sanity Gates ──
-    p["wacc_pct"] = wacc_pct  # ensure available for gates
-    sanity = run_sanity_gates(blended, pe, dcf, base, p, forecast_output)
+    # ── Sanity Gates (only if PE model ran — else skip PE-specific gates) ──
+    sanity = None
+    if pe and p.get("pe_percentiles") and p.get("pe_base_anchors"):
+        p["wacc_pct"] = wacc_pct
+        # Build a mock dcf for gate if dcf is None
+        dcf_for_gates = dcf if dcf else {"dcf_per_share": 0, "valid": False}
+        ev_for_gates = ev if ev else {"near_term": {"per_share": 0}}
+        sanity = run_sanity_gates(blended, pe, dcf_for_gates, base, p, forecast_output)
 
-    # Apply TAM cap if needed
-    if sanity["tam_cap_applied"] and sanity["capped_target"]:
-        blended["blended_target_pre_cap"] = blended["blended_target"]
-        blended["blended_target"] = sanity["capped_target"]
-        blended["tam_capped"] = True
-        blended["vs_current_pct"] = round(
-            ((sanity["capped_target"] - current_price) / current_price * 100), 1)
+        # Apply TAM cap if needed
+        if sanity.get("tam_cap_applied") and sanity.get("capped_target"):
+            blended["blended_target_pre_cap"] = blended["blended_target"]
+            blended["blended_target"] = sanity["capped_target"]
+            blended["tam_capped"] = True
+            blended["vs_current_pct"] = round(
+                ((sanity["capped_target"] - current_price) / current_price * 100), 1)
 
-    # ── Scenarios ──
-    scenarios = calculate_scenarios(
-        forecast_output=forecast_output,
-        pe_anchors=p["pe_base_anchors"],
-        pe_bull_prem=p.get("pe_bull_premium", 1.10),
-        pe_bear_disc=p.get("pe_bear_discount", 0.85),
-        current_price=current_price,
-        ke_pct=ke_pct,
-    )
+    # ── Scenarios (only if PE model ran) ──
+    scenarios = None
+    if pe and p.get("pe_base_anchors"):
+        scenarios = calculate_scenarios(
+            forecast_output=forecast_output,
+            pe_anchors=p["pe_base_anchors"],
+            pe_bull_prem=p.get("pe_bull_premium", 1.10),
+            pe_bear_disc=p.get("pe_bear_discount", 0.85),
+            current_price=current_price,
+            ke_pct=ke_pct,
+        )
 
     # ── Low-base distortion check ──
     fy0_eps = p.get("fy0_gaap_eps_ttm", 0)
-    fy1_eps = base["FY+1E"]["gaap_eps"]
-    eps_growth_display = calculate_growth_rate_safely(fy0_eps, fy1_eps)
+    fy1_eps = base.get("FY+1E", {}).get("gaap_eps", 0)
+    eps_growth_display = calculate_growth_rate_safely(fy0_eps, fy1_eps) if fy0_eps else None
 
     # ── Assemble output ──
-    return {
+    result = {
         "ticker": p.get("ticker", ""),
         "valuation_date": p.get("valuation_date", ""),
         "current_price": current_price,
         "company_type": company_type,
+        "company_type_id": p.get("company_type_id", _TYPE_BY_ID.get(company_type, "unknown")),
         "company_type_name": COMPANY_TYPE_WEIGHTS.get(company_type, {}).get("name", "Unknown"),
         "interest_rate_10yr_ust": p.get("interest_rate_10yr_ust", 0),
+        "active_models": list(all_models.keys()),
+        "excluded_models": list(excluded),
 
-        "pe_model": pe,
-        "fcf_model": fcf_model,
-        "dcf_model": dcf,
-        "ev_ebitda_model": ev,
+        # All model results (dynamic)
+        "models": {},
         "model_comparison": comparison,
-        "blended": blended,  # kept for backward compat (simple avg, not weighted)
+        "blended": blended,
         "sanity_gates": sanity,
         "scenarios": scenarios,
         "eps_growth_fy0_fy1": eps_growth_display,
+    }
 
-        "summary": {
-            "pe_target_12m": pe["target_12m"],
-            "fcf_target_12m": fcf_model["target_12m"] if fcf_model else None,
-            "dcf_intrinsic": dcf["dcf_per_share"],
-            "ev_ebitda_target": ev["near_term"]["per_share"],
-            "model_confidence": comparison["confidence"],
-            "max_divergence_pct": comparison["max_divergence_pct"],
-            "diagnostics": comparison["diagnostics"],
-            "sanity_overall": sanity["overall"],
+    # Store each model result under its name
+    for model_name, model_result in all_models.items():
+        result["models"][model_name] = model_result
+
+    # Legacy model fields (backward compat for report generator)
+    result["pe_model"] = pe
+    result["fcf_model"] = fcf_model
+    result["dcf_model"] = dcf or {"dcf_per_share": 0, "valid": False}
+    result["ev_ebitda_model"] = ev or {"near_term": {"per_share": 0}}
+
+    # Summary
+    result["summary"] = {
+        "model_prices": comparison["models"],
+        "model_confidence": comparison["confidence"],
+        "max_divergence_pct": comparison["max_divergence_pct"],
+        "diagnostics": comparison["diagnostics"],
+        "blended_target": blended["blended_target"],
+        "blended_vs_current": blended["vs_current_pct"],
+        "sanity_overall": sanity["overall"] if sanity else "N/A (no PE gates)",
+        # Legacy fields
+        "pe_target_12m": pe["target_12m"] if pe else None,
+        "fcf_target_12m": fcf_model["target_12m"] if fcf_model else None,
+        "dcf_intrinsic": dcf["dcf_per_share"] if dcf and dcf.get("valid") else None,
+        "ev_ebitda_target": ev["near_term"]["per_share"] if ev else None,
+        "target_12m": blended["blended_target"],
+        "target_12m_vs_current": blended["vs_current_pct"],
+    }
+
+    # Add scenario summary if available
+    if scenarios:
+        result["summary"].update({
             "bull_5yr": scenarios["bull"]["fy5_target_nominal"],
             "base_5yr": scenarios["base"]["fy5_target_nominal"],
             "bear_5yr": scenarios["bear"]["fy5_target_nominal"],
             "bull_annualized": scenarios["bull"]["annualized_return_pct"],
             "base_annualized": scenarios["base"]["annualized_return_pct"],
             "bear_annualized": scenarios["bear"]["annualized_return_pct"],
-            # Legacy fields (backward compat for report)
-            "target_12m": blended["blended_target"],
-            "target_12m_vs_current": blended["vs_current_pct"],
-        }
-    }
+        })
+
+    return result
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -958,15 +1575,21 @@ def run_valuation(val_params, forecast_output):
 if __name__ == "__main__":
     if len(sys.argv) < 3:
         print("Usage: python valuation_engine.py <valuation_params.json> <forecast_output.json>")
-        print("\nvaluation_params.json fields:")
-        print("  ticker, current_price, company_type (1-5)")
-        print("  interest_rate_10yr_ust, pe_base_anchors [5 values]")
-        print("  pe_percentiles {p10,p25,p50,p75,p90}")
-        print("  gaap_nongaap_ratio_historical, fy0_gaap_eps_ttm")
-        print("  ev_ebitda_target_multiple, cash_B, total_debt_B")
+        print("\nvaluation_params.json fields (common):")
+        print("  ticker, current_price, company_type (1-12 or string like 'tech_growth')")
+        print("  interest_rate_10yr_ust, cash_B, total_debt_B, shares_M")
         print("  wacc_pct, ke_pct, terminal_growth_pct")
         print("  peers [{name,forward_pe,growth_pct,gm_pct}]")
-        print("  peg_ceiling, tam_market_cap_ceiling_B, gdp_nominal_growth_pct")
+        print("\nPE-based types: pe_base_anchors [5], pe_percentiles, gaap_nongaap_ratio_historical")
+        print("DCF types: (uses forecast output directly)")
+        print("EV/EBITDA types: ev_ebitda_target_multiple")
+        print("EV/Revenue (pre-profit): ev_revenue_target_multiple")
+        print("DDM (utility): current_dps, dividend_growth_pct")
+        print("P/TBV (bank): tbv_per_share, ptbv_target_multiple, roe_pct")
+        print("P/FFO (REIT): ffo_per_share, pffo_target_multiple, affo_per_share")
+        print("Dividend Yield (REIT): current_dps, target_dividend_yield_pct")
+        print("NAV (REIT): noi_B, cap_rate_pct")
+        print("Cash Runway (biotech): quarterly_burn_B, pipeline_rnpv_per_share")
         sys.exit(0)
 
     with open(sys.argv[1], "r", encoding="utf-8") as f:
@@ -983,84 +1606,77 @@ if __name__ == "__main__":
     print("=" * 70)
     s = result["summary"]
     print(f"  Company Type:      {result['company_type_name']} (Type {result['company_type']})")
+    print(f"  Active Models:     {', '.join(result['active_models'])}")
+    if result["excluded_models"]:
+        print(f"  Excluded Models:   {', '.join(result['excluded_models'])}")
     print(f"  Current Price:     ${result['current_price']:.2f}")
     print(f"  10yr UST:          {result['interest_rate_10yr_ust']}%")
     print()
-    print(f"  PE Target (12m):   ${s['pe_target_12m']:.2f}")
-    print(f"  DCF Intrinsic:     ${s['dcf_intrinsic']:.2f}")
-    print(f"  EV/EBITDA Target:  ${s['ev_ebitda_target']:.2f}")
-    print(f"  >>> Blended:       ${s['target_12m']:.2f} ({s['target_12m_vs_current']:+.1f}% vs current)")
+
+    # Print each model price
+    for model_name, price in s.get("model_prices", {}).items():
+        excluded_tag = " (ref only)" if model_name in result["excluded_models"] else ""
+        print(f"  {model_name:<18} ${price:.2f}{excluded_tag}")
+
+    print(f"  {'─'*40}")
+    print(f"  >>> Blended:       ${s['blended_target']:.2f} ({s['blended_vs_current']:+.1f}% vs current)")
+    blended_info = result.get("blended", {})
+    if blended_info.get("weights_used"):
+        w = blended_info["weights_used"]
+        w_str = " + ".join(f"{k} {v*100:.0f}%" for k, v in w.items())
+        print(f"      Weights:       {w_str}")
+    if blended_info.get("excluded_note"):
+        print(f"      Note:          {blended_info['excluded_note']}")
     print(f"  Confidence:        {s['model_confidence']}")
     print(f"  Sanity Gates:      {s['sanity_overall']}")
-    print()
-    print(f"  5-Year Scenarios (FY+5E nominal → annualized):")
-    print(f"    Bull:  ${s['bull_5yr']:.2f}  ({s['bull_annualized']:+.1f}%/yr)")
-    print(f"    Base:  ${s['base_5yr']:.2f}  ({s['base_annualized']:+.1f}%/yr)")
-    print(f"    Bear:  ${s['bear_5yr']:.2f}  ({s['bear_annualized']:+.1f}%/yr)")
-    print()
 
-    # ── Gate details ──
-    print("  Sanity Gate Details:")
-    for g in result["sanity_gates"]["gates"]:
-        print(f"    [{g['result']:>4}] Anchor {g['anchor']}: {g['name']}")
-        print(f"           {g['value']}")
+    # Diagnostics
+    if s.get("diagnostics"):
+        print(f"\n  Diagnostics:")
+        for d in s["diagnostics"]:
+            print(f"    - {d}")
 
-    if result["sanity_gates"]["tam_cap_applied"]:
-        print(f"\n  TAM CAP APPLIED: Target capped to ${result['sanity_gates']['capped_target']:.2f}")
+    # Scenarios
+    if s.get("bull_5yr"):
+        print(f"\n  5-Year Scenarios (FY+5E nominal / annualized):")
+        print(f"    Bull:  ${s['bull_5yr']:.2f}  ({s['bull_annualized']:+.1f}%/yr)")
+        print(f"    Base:  ${s['base_5yr']:.2f}  ({s['base_annualized']:+.1f}%/yr)")
+        print(f"    Bear:  ${s['bear_5yr']:.2f}  ({s['bear_annualized']:+.1f}%/yr)")
 
-    # ── PE per-year ──
-    print(f"\n  PE Per-Year Targets:")
-    print(f"    {'Year':<6} {'NG EPS':>8} {'PE':>5} {'Target':>9} {'PV':>9} {'vs Now':>7}")
-    for y in ["FY+1E", "FY+2E", "FY+3E", "FY+4E", "FY+5E"]:
-        r = result["pe_model"]["per_year"][y]
-        print(f"    {y:<6} ${r['nongaap_eps']:>6.2f} {r['target_pe_nongaap']:>4.1f}x ${r['nongaap_target']:>7.2f} ${r['pv_target']:>7.2f} {r['vs_current_pct']:>+6.1f}%")
-    print(f"  Dual-PE: {result['pe_model']['dual_path_verdict']} (avg div {result['pe_model']['avg_divergence_pct']:.1f}%)")
+    # Gate details
+    if result.get("sanity_gates"):
+        print(f"\n  Sanity Gate Details:")
+        for g in result["sanity_gates"]["gates"]:
+            print(f"    [{g['result']:>4}] Anchor {g['anchor']}: {g['name']}")
+            print(f"           {g['value']}")
+        if result["sanity_gates"].get("tam_cap_applied"):
+            print(f"\n  TAM CAP APPLIED: Target capped to ${result['sanity_gates']['capped_target']:.2f}")
 
-    # ── DCF ──
-    dcf = result["dcf_model"]
-    if dcf.get("valid", True):
-        bridge = dcf["valuation_bridge"]
-        assumptions = dcf["key_assumptions"]
+    # PE per-year (if PE model ran)
+    pe_model = result.get("pe_model")
+    if pe_model and pe_model.get("per_year"):
+        print(f"\n  PE Per-Year Targets:")
+        print(f"    {'Year':<6} {'NG EPS':>8} {'PE':>5} {'Target':>9} {'PV':>9} {'vs Now':>7}")
+        for y in ["FY+1E", "FY+2E", "FY+3E", "FY+4E", "FY+5E"]:
+            r = pe_model["per_year"][y]
+            print(f"    {y:<6} ${r['nongaap_eps']:>6.2f} {r['target_pe_nongaap']:>4.1f}x ${r['nongaap_target']:>7.2f} ${r['pv_target']:>7.2f} {r['vs_current_pct']:>+6.1f}%")
+        print(f"  Dual-PE: {pe_model['dual_path_verdict']} (avg div {pe_model['avg_divergence_pct']:.1f}%)")
+
+    # DCF (if ran)
+    dcf_m = result.get("dcf_model", {})
+    if dcf_m and dcf_m.get("valid"):
+        bridge = dcf_m["valuation_bridge"]
+        assumptions = dcf_m["key_assumptions"]
         print(f"\n  DCF (3-Stage, 10yr):")
         print(f"    WACC={assumptions['discount_rate_pct']}% | g={assumptions['perpetual_growth_pct']}% | Decay={assumptions['stage2_decay_factor']}")
+        print(f"    Stage 1 PV:      ${dcf_m['pv_stage1_B']:.1f}B")
+        print(f"    Stage 2+TV PV:   ${dcf_m['pv_stage2_plus_tv_B']:.1f}B")
+        print(f"    TV:              ${dcf_m['terminal_value_B']:.1f}B ({dcf_m['tv_pct_of_ev']:.0f}% of EV)")
+        print(f"    Per Share:       ${dcf_m['dcf_per_share']:.2f}")
 
-        # Projection table with FCF component breakdown
-        ptable = dcf["projection_table"]
-        has_components = any(r.get("ocf_B") for r in ptable)
-        if has_components:
-            print(f"\n    {'Year':<7} {'Rev($B)':>8} {'Grw%':>5} {'OCF($B)':>8} {'SBC($B)':>8} {'CapEx($B)':>9} {'FCF($B)':>8} {'Mgn%':>5} {'DF':>6} {'PV($B)':>7}")
-            print(f"    {'─'*7} {'─'*8} {'─'*5} {'─'*8} {'─'*8} {'─'*9} {'─'*8} {'─'*5} {'─'*6} {'─'*7}")
-        else:
-            print(f"\n    {'Year':<7} {'Rev($B)':>8} {'Grw%':>5} {'FCF($B)':>8} {'Mgn%':>5} {'DF':>6} {'PV($B)':>7}")
-            print(f"    {'─'*7} {'─'*8} {'─'*5} {'─'*8} {'─'*5} {'─'*6} {'─'*7}")
-
-        for row in ptable:
-            lbl = row["label"]
-            if row["year_idx"] == 6:
-                print(f"    {'── Stage 2 (decay toward terminal g) ──':─<70}")
-            if has_components and row.get("ocf_B"):
-                print(f"    {lbl:<7} {row['revenue_B']:>8.1f} {row['revenue_growth_pct']:>5.1f} {row['ocf_B']:>8.1f} {row['sbc_B']:>8.1f} {row['capex_B']:>9.1f} {row['fcf_B']:>8.1f} {row['fcf_margin_pct']:>5.1f} {row['discount_factor']:>6.4f} {row['pv_fcf_B']:>7.1f}")
-            elif has_components:
-                # Stage 2 rows — no component breakdown, show dashes
-                print(f"    {lbl:<7} {row['revenue_B']:>8.1f} {row['revenue_growth_pct']:>5.1f} {'—':>8} {'—':>8} {'—':>9} {row['fcf_B']:>8.1f} {row['fcf_margin_pct']:>5.1f} {row['discount_factor']:>6.4f} {row['pv_fcf_B']:>7.1f}")
-            else:
-                print(f"    {lbl:<7} {row['revenue_B']:>8.1f} {row['revenue_growth_pct']:>5.1f} {row['fcf_B']:>8.1f} {row['fcf_margin_pct']:>5.1f} {row['discount_factor']:>6.4f} {row['pv_fcf_B']:>7.1f}")
-
-        print(f"\n    Stage 1 PV:      ${dcf['pv_stage1_B']:.1f}B")
-        print(f"    Stage 2+TV PV:   ${dcf['pv_stage2_plus_tv_B']:.1f}B")
-        print(f"    Terminal Value:  ${dcf['terminal_value_B']:.1f}B ({dcf['tv_pct_of_ev']:.0f}% of EV)")
-        print(f"    Enterprise Val:  ${dcf['enterprise_value_B']:.1f}B")
-        print(f"    + Cash:          ${bridge['cash_B']:.1f}B  - Debt: ${bridge['debt_B']:.1f}B")
-        print(f"    Equity Val:      ${dcf['equity_value_B']:.1f}B")
-        print(f"    Per Share:       ${dcf['dcf_per_share']:.2f}")
-        print(f"    FCF Margin (stabilized): {assumptions['fcf_margin_stabilized_pct']}%")
-        print(f"    10yr Rev CAGR: {dcf.get('rev_cagr_10yr_pct', 'N/A')}%")
-    else:
-        print(f"\n  DCF: {dcf.get('error', 'Invalid')}")
-
-    # ── EPS low-base check ──
-    lbc = result["eps_growth_fy0_fy1"]
-    if lbc["suppress_pct"]:
+    # EPS low-base check
+    lbc = result.get("eps_growth_fy0_fy1")
+    if lbc and lbc.get("suppress_pct"):
         print(f"\n  Low-Base Alert: FY0→FY+1 EPS {lbc['display']} (pct suppressed)")
 
     # ── Save output ──
