@@ -4,6 +4,19 @@
 
 ---
 
+## 语言规则 (全局，适用于所有 Step)
+
+```
+所有分析文字用中文写，平实直白，像跟懂投资的朋友聊天。
+短句优先。说"毛利率在改善"而不是"gross margin is improving"。
+金融术语保留英文不翻译: EBITDA, FCF, PE, EV, ROIC, WACC, SBC, CapEx, OCF, DCF, PEG, D&A, NI, EPS, GM, OM, NM, TAM, CAGR, DPS, ROE, ROA 等。
+但解释要用中文讲清楚含义。
+表格 header 和结构化评分可用英文（如 PASS/FAIL, ELITE/SOUND, A/B/C grade）。
+Handoff JSON 的 key/value 仍用英文。
+```
+
+---
+
 ## 核心原则
 
 ```

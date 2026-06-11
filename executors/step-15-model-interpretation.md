@@ -25,6 +25,12 @@ This runs AFTER valuation_engine.py completes. It needs the engine output.
 DO NOT READ: full 10yr data, forecast params, step5/6/7 data.
 Keep input context under 3K tokens.
 
+## LANGUAGE
+
+用中文写分析，平实直白，像跟懂投资的朋友聊天。
+短句优先。说"DCF 给出的估值偏低"而不是"DCF yields a conservative valuation"。
+金融术语（DCF, PE, EV/EBITDA, WACC, PEG）保留英文不翻译，但解释要用中文讲清楚含义。
+
 ## MINDSET — Interpret, Don't Describe
 
 You are not summarizing the JSON. You are answering: "Should I trust this target price?"

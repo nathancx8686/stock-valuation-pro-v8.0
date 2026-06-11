@@ -76,6 +76,7 @@ def load_all_data(cache_dir, ticker):
     d['bs_raw'] = load_json(os.path.join(cache_dir, 'balance_sheet_annual.json'))
     d['step5'] = load_json(os.path.join(cache_dir, 'step5_data.json'))
     d['step7'] = load_json(os.path.join(cache_dir, 'step7_data.json'))
+    d['pipeline_val'] = load_json(os.path.join(cache_dir, 'pipeline_validation.json'))
 
     fc_path = find_file(cache_dir, '*_forecast_output.json')
     d['forecast'] = load_json(fc_path) if fc_path else None
@@ -138,6 +139,24 @@ def fmt_eps(val):
     if val is None: return "—"
     return f"${val:.2f}"
 
+def pv_factor(rate, n):
+    return 1.0 / ((1.0 + rate) ** n) if rate > -1 else 0.0
+
+# ── Semantic Color System ──
+# Green=positive, Red=negative, Blue=neutral, Yellow=caution
+CLR = {
+    'green': '#2e7d54', 'green_b': '#4caf7c',
+    'red': '#a63d3d', 'red_b': '#c75050',
+    'yellow': '#b8860b', 'yellow_b': '#d4a84c',
+    'blue': '#3a6d9e', 'blue_b': '#5a8ec7',
+    'muted': '#999',
+}
+REC_CLR = {'BUY': CLR['green_b'], 'HOLD': CLR['yellow_b'], 'SELL': CLR['red_b']}
+HEALTH_CLR = {'ELITE': CLR['green_b'], 'SOUND': CLR['blue_b'], 'FRAGILE': CLR['yellow_b'], 'DISTRESSED': CLR['red_b']}
+MOAT_CLR = {'ELITE': CLR['green_b'], 'STRONG': CLR['blue_b'], 'MODERATE': CLR['yellow_b'], 'WEAK': CLR['red_b']}
+CONF_CLR = {'HIGH': CLR['green_b'], 'MODERATE': CLR['yellow_b'], 'LOW': CLR['yellow_b'], 'VERY LOW': CLR['red_b']}
+SCENARIO_CLR = {'bull': CLR['green_b'], 'base': CLR['blue_b'], 'bear': CLR['yellow_b']}
+
 def safe_get(d, *keys, default=None):
     c = d
     for k in keys:
@@ -165,9 +184,11 @@ def md_to_html(md_text):
         if not s:
             if in_list: parts.append('</ul>'); in_list = False
             continue
-        # Skip markdown tables (already rendered by Python table builders)
         if s.startswith('|'): continue
+        if s.startswith('```'): continue
+        if s == '---': continue
         if s.startswith('# ') and not s.startswith('## '): continue
+        if s.startswith('[STEP ') or s.startswith('STEP '): continue
         if s.startswith('## '):
             if in_list: parts.append('</ul>'); in_list = False
             parts.append(f'<h4>{s[3:]}</h4>'); continue
@@ -181,6 +202,95 @@ def md_to_html(md_text):
         parts.append(f'<p>{fmt_inline(s)}</p>')
     if in_list: parts.append('</ul>')
     return '\n'.join(parts)
+
+
+def extract_summary_bullets(md_text, max_bullets=5):
+    """Extract key takeaway bullets from step output markdown.
+    Finds the LAST matching summary section to avoid capturing mid-document content.
+    Returns (summary_html, full_html) — summary for display, full for collapsible."""
+    if not md_text:
+        return "", ""
+    full_html = md_to_html(md_text)
+
+    summary_headers = [
+        'key takeaway', 'verdict', 'conclusion', 'synthesis',
+        'financial profile synthesis', 'key insight', 'summary',
+        'valuation implication',
+    ]
+    lines = md_text.split('\n')
+    all_sections = []
+    current = []
+    capture = False
+    in_code = False
+    for line in lines:
+        stripped = line.strip()
+        if stripped.startswith('```'):
+            in_code = not in_code
+            continue
+        if in_code:
+            continue
+        if stripped.startswith('|') or stripped.startswith('[STEP'):
+            continue
+        s = stripped.lower()
+        clean = re.sub(r'[#*_`\[\]]', '', s).strip()
+        if any(h in clean for h in summary_headers):
+            if current:
+                all_sections.append(current)
+            current = []
+            capture = True
+            continue
+        if capture:
+            if stripped.startswith('#'):
+                if current:
+                    all_sections.append(current)
+                    current = []
+                capture = False
+                continue
+            if stripped == '---':
+                continue
+            if stripped:
+                current.append(stripped)
+    if current:
+        all_sections.append(current)
+    captured = all_sections[-1] if all_sections else []
+
+    if not captured:
+        for line in lines:
+            s = line.strip()
+            if (s.startswith('- **') or s.startswith('* **')) and len(s) > 20:
+                captured.append(s)
+                if len(captured) >= max_bullets:
+                    break
+
+    if not captured:
+        text = re.sub(r'[#*`\[\]_]', '', md_text).strip()
+        sentences = re.split(r'(?<=[.。])\s+', text)
+        captured = sentences[:3]
+
+    bullets = []
+    for item in captured[:max_bullets]:
+        clean = re.sub(r'^[\s]*[-*]+\s', '', item, count=1)
+        if clean and len(clean) > 10:
+            if len(clean) > 300:
+                clean = truncate_text(clean, 300)
+            bullets.append(f'<li>{fmt_inline(clean)}</li>')
+
+    summary_html = f'<ul class="summary-bullets">{"".join(bullets)}</ul>' if bullets else ''
+    return summary_html, full_html
+
+
+def prose_with_collapse(md_text, collapse_label="展开完整分析"):
+    """Render prose as summary bullets + collapsible full text."""
+    if not md_text:
+        return ""
+    summary, full = extract_summary_bullets(md_text)
+    if not summary and not full:
+        return ""
+    if not summary:
+        return f'<div class="analysis-prose">{full}</div>'
+    return f"""{summary}
+    <details class="prose-collapse"><summary>{collapse_label} ▶</summary>
+    <div class="analysis-prose">{full}</div></details>"""
 
 def fmt_inline(text):
     text = re.sub(r'\*\*([^*]+)\*\*', r'<strong>\1</strong>', text)
@@ -510,7 +620,7 @@ def sec_overview(data):
     rec = h17.get('recommendation', 'N/A')
     price = safe_get(step0, 'valuation', 'price', default=0)
     target = h1316.get('blended_target', 0); upside = h1316.get('blended_vs_current_pct', 0)
-    rc = {'BUY':'#4caf7c','HOLD':'#d4a84c','SELL':'#c75050'}.get(rec, '#999')
+    rc = REC_CLR.get(rec, CLR['muted'])
     biz = h14.get('business_model_zh') or h14.get('business_model', '')
     return f"""
     <div class="section" id="overview">
@@ -522,7 +632,7 @@ def sec_overview(data):
           <div class="rec-badge" style="background:{rc}">{rec}</div>
           <div class="price-block"><span class="cur-p">{fmt_price(price)}</span>
             <span class="arr">→</span><span class="tgt-p">{fmt_price(target)}</span>
-            <span class="up-pct" style="color:{rc}">(+{fmt_pct(upside)})</span></div></div>
+            <span class="up-pct" style="color:{CLR['green_b'] if upside and upside > 0 else CLR['red_b']}">({'+' if upside and upside > 0 else ''}{fmt_pct(upside)})</span></div></div>
       </div>
       <div class="biz-box"><h3>商业模式</h3><p>{biz}</p></div>
     </div>"""
@@ -534,12 +644,15 @@ def sec_metrics(data):
     mcap = safe_get(s0, 'valuation', 'market_cap_B', default=0)
     roe = h6.get('roe_pct', 0); fcfy = safe_get(s0, 'valuation', 'fcf_yield_pct', default=0)
     hc = h8.get('health_class', 'N/A'); ec = h8.get('elite_count', '')
-    hclr = {'ELITE':'#4caf7c','SOUND':'#5a8ec7','FRAGILE':'#d4a84c','DISTRESSED':'#c75050'}.get(hc,'#999')
+    hclr = HEALTH_CLR.get(hc, CLR['muted'])
+    s5d = data.get('step5') or {}
+    pe_ch = s5d.get('pe_channel') or {}
+    pe_p50 = pe_ch.get('p50') or h5.get('pe_p50', 0)
     items = [
         ('LTM PE', f'{fmt_num(pe,1)}x'), ('Market Cap', fmt_B(mcap)), ('ROE', fmt_pct(roe)),
         ('FCF Yield', fmt_pct(fcfy)),
         ('Health', f'<span style="color:{hclr}">{hc} {ec}</span>'),
-        ('PE P50 (10yr)', f'{fmt_num(h5.get("pe_p50",0),1)}x'),
+        ('PE P50 (10yr)', f'{fmt_num(pe_p50,1)}x'),
     ]
     cards = ''.join(f'<div class="m-card"><div class="m-label">{l}</div><div class="m-val">{v}</div></div>' for l,v in items)
     return f'<div class="metrics-bar">{cards}</div>'
@@ -547,28 +660,41 @@ def sec_metrics(data):
 def sec_moat(data):
     h14 = data.get('h14') or {}
     moat_dims = h14.get('moat_dimensions', {})
-    ms = h14.get('moat_score', 0); mm = h14.get('moat_max', 100); mg = h14.get('moat_grade', 'N/A')
-    gc = {'ELITE':'#4caf7c','STRONG':'#5a8ec7','MODERATE':'#d4a84c','WEAK':'#c75050'}.get(mg,'#999')
-    dim_info = [
-        ('switching_cost', 'Switching Cost', 'customer lock-in'),
-        ('network_effect', 'Network Effect', 'more users = more value'),
-        ('cost_advantage', 'Cost Advantage', 'structural pricing power'),
-        ('intangible_assets', 'Intangible Assets', 'IP, brand, data, regulatory'),
-        ('scale_economy', 'Scale Economy', 'size-driven cost efficiency'),
-    ]
+    ms = h14.get('moat_total') or h14.get('moat_score', 0)
+    mm = h14.get('moat_max', 100)
+    # Auto-detect grade from score
+    if mm == 10:
+        mg = 'ELITE' if ms >= 8 else 'STRONG' if ms >= 6 else 'MODERATE' if ms >= 4 else 'WEAK'
+    else:
+        mg = h14.get('moat_grade') or ('ELITE' if ms >= 80 else 'STRONG' if ms >= 60 else 'MODERATE' if ms >= 40 else 'WEAK')
+    gc = MOAT_CLR.get(mg, CLR['muted'])
+    dim_descs = {
+        'switching_cost': ('Switching Cost', '客户锁定'),
+        'network_effect': ('Network Effect', '网络效应'),
+        'cost_advantage': ('Cost Advantage', '成本优势'),
+        'intangible_assets': ('Intangible Assets', '无形资产'),
+        'scale_economy': ('Scale Economy', '规模经济'),
+    }
     dh = ""
-    for key, label, desc in dim_info:
-        dim = moat_dims.get(key, {}); score = dim.get('score', 0)
-        pct = score/20*100; bc = '#4caf7c' if score >= 15 else '#d4a84c' if score >= 8 else '#c75050'
-        reasoning = dim.get('reasoning', '')
-        # Truncate reasoning to ~200 chars
+    for key, dim in moat_dims.items():
+        label, desc = dim_descs.get(key, (key.replace('_',' ').title(), ''))
+        score = dim.get('score', 0) if isinstance(dim, dict) else dim
+        # Normalize to percentage: handle both /2 (max 10) and /20 (max 100) scales
+        if mm <= 10:
+            pct = score / 2 * 100
+            bc = CLR['green_b'] if score >= 2 else CLR['yellow_b'] if score >= 1 else CLR['red_b']
+        else:
+            pct = score / 20 * 100
+            bc = CLR['green_b'] if score >= 15 else CLR['yellow_b'] if score >= 8 else CLR['red_b']
+        reasoning = dim.get('reasoning', '') if isinstance(dim, dict) else ''
         short = reasoning[:250] + ('...' if len(reasoning) > 250 else '')
+        score_max = 2 if mm <= 10 else 20
         dh += f"""<div class="moat-dim">
-          <div class="moat-dh"><span class="moat-dn">{label}</span><span class="moat-ds">{score}/20</span></div>
+          <div class="moat-dh"><span class="moat-dn">{label}</span><span class="moat-ds">{score}/{score_max}</span></div>
           <div class="moat-dd">{desc}</div>
           <div class="moat-bar-bg"><div class="moat-bar-f" style="width:{pct}%;background:{bc}"></div></div>
           <div class="moat-dt">{short}</div></div>"""
-    return f"""<div class="section" id="moat"><h2>Competitive Moat</h2>
+    return f"""<div class="section" id="moat"><h2>竞争护城河 Competitive Moat</h2>
       <div class="moat-sum"><span>Total: <strong>{ms}/{mm}</strong></span><span class="moat-gr" style="color:{gc}">{mg}</span></div>{dh}</div>"""
 
 def sec_pros_cons(data):
@@ -576,36 +702,54 @@ def sec_pros_cons(data):
     def fmt_items(items, icon, color):
         h = ""
         for it in items:
+            # Support both formats: sub-fields (evidence/peer/financial) or single detail field
+            ev = it.get('evidence','')
+            peer = it.get('peer_comparison','')
+            fin = it.get('financial_transmission','')
+            detail = it.get('detail','')
+            if ev or peer or fin:
+                body = ""
+                if ev: body += f'<p><strong>Evidence:</strong> {fmt_inline(ev)}</p>'
+                if peer: body += f'<p><strong>Peer:</strong> {fmt_inline(peer)}</p>'
+                if fin: body += f'<p><strong>Financial Impact:</strong> {fmt_inline(fin)}</p>'
+            elif detail:
+                body = f'<p>{fmt_inline(detail)}</p>'
+            else:
+                body = '<p>N/A</p>'
             h += f"""<div class="pc-card" style="border-left:4px solid {color}">
               <div class="pc-title">{icon} {it.get('title','')}</div>
-              <div class="pc-body">
-                <p><strong>Evidence:</strong> {fmt_inline(it.get('evidence',''))}</p>
-                <p><strong>Peer:</strong> {fmt_inline(it.get('peer_comparison',''))}</p>
-                <p><strong>Financial Impact:</strong> {fmt_inline(it.get('financial_transmission',''))}</p>
-              </div></div>"""
+              <div class="pc-body">{body}</div></div>"""
         return h
-    ph = fmt_items(h14.get('pros',[]), '+', '#4caf7c')
-    ch = fmt_items(h14.get('cons',[]), '−', '#c75050')
-    return f"""<div class="section" id="pros-cons"><h2>Investment Thesis</h2>
-      <div class="pc-grid"><div class="pc-col"><h3 class="pros-h">Strengths</h3>{ph}</div>
-      <div class="pc-col"><h3 class="cons-h">Risks</h3>{ch}</div></div></div>"""
+    ph = fmt_items(h14.get('pros',[]), '+', CLR['green_b'])
+    ch = fmt_items(h14.get('cons',[]), '−', CLR['red_b'])
+    return f"""<div class="section" id="pros-cons"><h2>投资论点 Investment Thesis</h2>
+      <div class="pc-grid"><div class="pc-col"><h3 class="pros-h">优势 Strengths</h3>{ph}</div>
+      <div class="pc-col"><h3 class="cons-h">风险 Risks</h3>{ch}</div></div></div>"""
 
 def sec_pe_channel(data):
     h5 = data.get('h5') or {}; s0 = data.get('step0') or {}
-    cpe = safe_get(s0, 'valuation', 'ltm_gaap_pe', default=0)
-    ps = [(('Current', cpe, True))] + [(f'P{p}', h5.get(f'pe_p{p}', 0), False) for p in [10,25,50,75,90]]
+    s5d = data.get('step5') or {}
+    pe_ch = s5d.get('pe_channel') or {}
+    cpe = pe_ch.get('current_ttm_pe') or safe_get(s0, 'valuation', 'ltm_gaap_pe', default=0)
+    ps = [('Current', cpe, True)]
+    for p in [10,25,50,75,90]:
+        val = pe_ch.get(f'p{p}') or h5.get(f'pe_p{p}', 0)
+        ps.append((f'P{p}', val, False))
     items = ''.join(f'<div class="pe-it"><span class="pe-lb">{l}</span><span class="pe-vl{" hl" if hl else ""}">{fmt_num(v,1)}x</span></div>' for l,v,hl in ps)
-    gng = h5.get('gaap_nongaap_ratio_5yr_median', 1.0)
+    gng = h5.get('gng_ratio_median') or h5.get('gaap_nongaap_ratio_5yr_median', 1.0)
+    gng_d = s5d.get('gng_ratio', {})
+    if gng_d and gng == 1.0:
+        gng = gng_d.get('median', 1.0)
     return f"""<div class="pe-ch"><h4>PE Percentile Channel (10yr)</h4><div class="pe-grid">{items}</div>
       <div class="pe-gng">GAAP/Non-GAAP Ratio (5yr median): <strong>{fmt_num(gng,3)}</strong></div></div>"""
 
 def sec_is(data):
     headers, rows, _ = build_is_table(data)
     tbl = render_table(headers, rows, "is-table")
-    analysis = md_to_html(data.get('step5_md', ''))
-    return f"""<div class="section" id="is"><h2>Income Statement</h2>
+    prose = prose_with_collapse(data.get('step5_md', ''), "展开利润表完整分析")
+    return f"""<div class="section" id="is"><h2>利润表 Income Statement</h2>
       <div class="tbl-note">Historical (10yr) + LTM + Forecast (5yr Base Case)</div>{tbl}
-      <div class="analysis-prose">{analysis}</div></div>"""
+      {prose}</div>"""
 
 def sec_bs(data):
     headers, rows = build_bs_table(data)
@@ -616,19 +760,19 @@ def sec_bs(data):
               ('Int. Coverage', f"{fmt_num(h6.get('interest_coverage'),1)}x"),
               ('Net Debt', fmt_B(h6.get('net_debt_B')))]
     rh = ''.join(f'<div class="r-item"><span class="r-lb">{l}</span><span class="r-val">{v}</span></div>' for l,v in ratios)
-    analysis = md_to_html(data.get('step6_md', ''))
-    return f"""<div class="section" id="bs"><h2>Balance Sheet</h2>
+    prose = prose_with_collapse(data.get('step6_md', ''), "展开资产负债表完整分析")
+    return f"""<div class="section" id="bs"><h2>资产负债表 Balance Sheet</h2>
       <div class="tbl-note">Latest column = most recent quarter snapshot (not TTM)</div>{tbl}
       <div class="ratio-grid">{rh}</div>
-      <div class="analysis-prose">{analysis}</div></div>"""
+      {prose}</div>"""
 
 def sec_cf(data):
     headers, rows, _ = build_cf_table(data)
     tbl = render_table(headers, rows, "cf-table")
-    analysis = md_to_html(data.get('step7_md', ''))
-    return f"""<div class="section" id="cf"><h2>Cash Flow Statement</h2>
+    prose = prose_with_collapse(data.get('step7_md', ''), "展开现金流完整分析")
+    return f"""<div class="section" id="cf"><h2>现金流量表 Cash Flow</h2>
       <div class="tbl-note">FCF = OCF - CapEx | Strict FCF = FCF - SBC | Buyback & Dividends forecast included</div>{tbl}
-      <div class="analysis-prose">{analysis}</div></div>"""
+      {prose}</div>"""
 
 def sec_consensus(data):
     h912 = data.get('h912') or {}
@@ -659,27 +803,51 @@ def sec_consensus(data):
         guid_html = '<div class="guid-box"><h4>Management Guidance Referenced</h4><ul>'
         for g in guidance: guid_html += f'<li>{fmt_inline(g)}</li>'
         guid_html += '</ul></div>'
-    return f"""<div class="section" id="consensus"><h2>Our Estimates vs Consensus</h2>
+    return f"""<div class="section" id="consensus"><h2>预测 vs 共识 Our Estimates vs Consensus</h2>
       {tbl}{note_html}{guid_html}</div>"""
 
 def sec_health(data):
-    h8 = data.get('h8') or {}; hc = h8.get('health_class', 'N/A')
-    ec = h8.get('elite_count', ''); pillars = h8.get('pillar_ratings', {})
-    hclr = {'ELITE':'#4caf7c','SOUND':'#5a8ec7','FRAGILE':'#d4a84c','DISTRESSED':'#c75050'}.get(hc,'#999')
-    plbls = {'earnings_quality':'Earnings Quality','cash_flow':'Cash Flow','leverage':'Leverage',
-             'capital_efficiency':'Capital Efficiency','growth_momentum':'Growth Momentum',
-             'capital_return':'Capital Return','report_consistency':'Report Consistency'}
+    h8 = data.get('h8') or {}
+    hs = h8.get('health_score', {})
+    hc = hs.get('health_class') or h8.get('health_class', 'N/A')
+    ec = hs.get('elite_count') or h8.get('elite_count', '')
+    sc = hs.get('sound_count', 0)
+    fc = hs.get('fragile_count', 0)
+    dc = hs.get('distressed_count', 0)
+    hclr = HEALTH_CLR.get(hc, CLR['muted'])
+    # Support both flat pillar_ratings and nested health_score.pillars
+    pillars = h8.get('pillar_ratings') or hs.get('pillars', {})
     ph = ""
-    for k, l in plbls.items():
-        r = pillars.get(k, 'N/A')
-        c = {'ELITE':'#4caf7c','SOUND':'#5a8ec7','FRAGILE':'#d4a84c','DISTRESSED':'#c75050'}.get(r,'#999')
-        ph += f'<div class="pillar"><span class="p-nm">{l}</span><span class="p-rt" style="color:{c}">{r}</span></div>'
-    analysis = md_to_html(data.get('step8_md', ''))
-    return f"""<div class="section" id="health"><h2>Financial Health</h2>
+    for k, v in pillars.items():
+        label = k.replace('_', ' ').title()
+        if isinstance(v, dict):
+            rating = v.get('rating', 'N/A')
+            metric = v.get('metric', '')
+            val = v.get('value', '')
+            val_str = f'{val}' if val != '' else ''
+        else:
+            rating = v
+            metric = ''
+            val_str = ''
+        c = HEALTH_CLR.get(rating, CLR['muted'])
+        detail = f'<span class="p-metric">{metric}: {val_str}</span>' if metric else ''
+        ph += f'<div class="pillar"><div class="p-top"><span class="p-nm">{label}</span><span class="p-rt" style="color:{c}">{rating}</span></div>{detail}</div>'
+    verdict = h8.get('verdict', '')
+    art = h8.get('articulation', {})
+    art_str = ''
+    if art:
+        art_str = f'<div class="art-badge">Articulation: <strong>{art.get("passed",0)}/{art.get("total_checks",0)}</strong> checks passed</div>'
+    counts = f'<span style="color:{CLR["green_b"]}">{ec} ELITE</span> · <span style="color:{CLR["blue_b"]}">{sc} SOUND</span>'
+    if fc: counts += f' · <span style="color:{CLR["yellow_b"]}">{fc} FRAGILE</span>'
+    if dc: counts += f' · <span style="color:{CLR["red_b"]}">{dc} DISTRESSED</span>'
+    prose = prose_with_collapse(data.get('step8_md', ''), "展开财务健康完整分析")
+    return f"""<div class="section" id="health"><h2>财务健康度 Financial Health</h2>
       <div class="health-hdr"><div class="health-bdg" style="background:{hclr}">{hc}</div>
-        <div class="health-sc">{ec} pillars at ELITE</div></div>
+        <div class="health-det">{counts}</div></div>
+      {art_str}
       <div class="pillar-grid">{ph}</div>
-      <div class="analysis-prose">{analysis}</div></div>"""
+      {f'<div class="health-verdict">{verdict}</div>' if verdict else ''}
+      {prose}</div>"""
 
 def sec_valuation(data):
     h1316 = data.get('h1316') or {}; h13pre = data.get('h13pre') or {}
@@ -728,20 +896,95 @@ def sec_valuation(data):
 
     # DCF — active or excluded
     dcf_d = safe_get(vo, 'models', 'DCF') or {}
-    if 'DCF' in active and dcf_d:
-        dcf_tbl = '<table class="model-table"><thead><tr><th>Year</th><th>FCF ($M)</th><th>PV ($M)</th></tr></thead><tbody>'
-        for i, fcf in enumerate(dcf_d.get('fcf_projections', [])):
-            yr_label = fc_label(data, f'FY+{i+1}E') if i < 5 else f'Year {i+1}'
-            pv = dcf_d.get('pv_projections', [None]*10)
-            pv_val = pv[i] if i < len(pv) else None
+    if 'DCF' in active and dcf_d and dcf_d.get('valid', True):
+        proj = dcf_d.get('projection_table') or []
+        ka = dcf_d.get('key_assumptions') or {}
+        vb = dcf_d.get('valuation_bridge') or {}
+        wacc = ka.get('discount_rate_pct', 0)
+        tg = ka.get('perpetual_growth_pct', 0)
+        tv_pct = dcf_d.get('tv_pct_of_ev', 0)
+        dcf_ps = dcf_d.get('dcf_per_share') or (vb.get('equity_value_per_share', 0))
+        pv_s1 = dcf_d.get('pv_stage1_B', 0)
+        pv_s2tv = dcf_d.get('pv_stage2_plus_tv_B', 0)
+        pv_tv = dcf_d.get('pv_terminal_B', 0)
+
+        dcf_tbl = '<table class="model-table"><thead><tr><th>Year</th><th>Revenue ($B)</th><th>Growth</th><th>SBC ($B)</th><th>CapEx ($B)</th><th>FCF ($B)</th><th>FCF Margin</th><th>PV of FCF ($B)</th></tr></thead><tbody>'
+        for i, row in enumerate(proj):
+            lbl = row.get('label', f'Year {i+1}')
+            yr_display = fc_label(data, lbl) if 'FY+' in str(lbl) else lbl
             rc = ' class="fy1-row"' if i==0 else (' class="fy5-row"' if i==4 else '')
-            dcf_tbl += f'<tr{rc}><td>{yr_label}</td><td>{fmt_M(fcf*1e6) if fcf else "—"}</td><td>{fmt_M(pv_val*1e6) if pv_val else "—"}</td></tr>'
+            if i == 5:
+                dcf_tbl += f'<tr class="stage-divider"><td colspan="8">— Stage 2: Growth Decay ({ka.get("stage2_decay_factor",0.8):.0%} per year) —</td></tr>'
+            fcf_b = row.get('fcf_B')
+            pv_b = row.get('pv_fcf_B')
+            cv_b = row.get('continuing_value_B')
+            fcf_str = f'${fcf_b:,.1f}B' if fcf_b else '—'
+            pv_str = f'${pv_b:,.1f}B' if pv_b else '—'
+            if cv_b:
+                pv_str += f'<br><span class="tv-tag">含 TV ${cv_b:,.0f}B</span>'
+            gw = row.get('revenue_growth_pct')
+            gw_str = f'{gw:.1f}%' if gw is not None else '—'
+            fm = row.get('fcf_margin_pct')
+            fm_str = f'{fm:.1f}%' if fm is not None else '—'
+            sbc_b = row.get('sbc_B')
+            sbc_str = f'${sbc_b:,.1f}B' if sbc_b else '—'
+            capex_b = row.get('capex_B')
+            capex_str = f'${capex_b:,.1f}B' if capex_b else '—'
+            dcf_tbl += f'<tr{rc}><td>{yr_display}</td><td>${row.get("revenue_B",0):,.1f}B</td><td>{gw_str}</td><td>{sbc_str}</td><td>{capex_str}</td><td>{fcf_str}</td><td>{fm_str}</td><td>{pv_str}</td></tr>'
         dcf_tbl += '</tbody></table>'
-        tv_pct = dcf_d.get('terminal_value_pct', 0)
+
+        # Bridge waterfall
+        ev_b = vb.get('enterprise_value_B', dcf_d.get('enterprise_value_B', 0))
+        cash_b = vb.get('cash_B', 0)
+        debt_b = vb.get('debt_B', 0)
+        eq_b = vb.get('equity_value_B', dcf_d.get('equity_value_B', 0))
+        shares_m = vb.get('shares_M', 0)
+        bridge_html = f"""<div class="dcf-bridge">
+          <div class="bridge-row"><span>PV Stage 1 (Year 1-5)</span><span>${pv_s1:,.1f}B</span></div>
+          <div class="bridge-row"><span>PV Stage 2 + Terminal Value</span><span>${pv_s2tv:,.1f}B</span></div>
+          <div class="bridge-row bridge-total"><span>Enterprise Value</span><span>${ev_b:,.0f}B</span></div>
+          <div class="bridge-row bridge-add"><span>+ Cash</span><span>${cash_b:,.1f}B</span></div>
+          <div class="bridge-row bridge-sub"><span>− Debt</span><span>${debt_b:,.1f}B</span></div>
+          <div class="bridge-row bridge-total"><span>Equity Value</span><span>${eq_b:,.0f}B</span></div>
+          <div class="bridge-row"><span>÷ Shares</span><span>{shares_m:,.0f}M</span></div>
+          <div class="bridge-row bridge-final"><span>Intrinsic Value / Share</span><span>{fmt_price(dcf_ps)}</span></div>
+        </div>""" if ev_b else ''
+
+        # Sensitivity matrix: WACC × Terminal Growth
+        sens_html = ''
+        if wacc > 0 and tg > 0 and proj:
+            fcf_10 = proj[-1].get('fcf_B', 0) if proj else 0
+            wacc_range = [wacc - 1.0, wacc - 0.5, wacc, wacc + 0.5, wacc + 1.0]
+            tg_range = [tg - 0.5, tg, tg + 0.5]
+            sens_html = '<div class="dcf-sens"><h4>敏感性分析 Sensitivity Matrix ($/share)</h4>'
+            sens_html += '<table class="sens-table"><thead><tr><th>WACC \\ Terminal g</th>'
+            for g in tg_range:
+                sens_html += f'<th>{g:.1f}%</th>'
+            sens_html += '</tr></thead><tbody>'
+            for w in wacc_range:
+                wd = w / 100.0
+                sens_html += f'<tr><td class="row-label">{w:.1f}%</td>'
+                for g in tg_range:
+                    gd = g / 100.0
+                    if wd <= gd:
+                        sens_html += '<td>N/A</td>'
+                    else:
+                        tv_s = (fcf_10 * (1 + gd)) / (wd - gd)
+                        pv_tv_s = tv_s * pv_factor(wd, 10)
+                        pv_fcf_sum = sum(r.get('fcf_B', 0) * pv_factor(wd, r.get('year_idx', i+1)) for i, r in enumerate(proj))
+                        ev_s = pv_fcf_sum + pv_tv_s
+                        eq_s = ev_s + cash_b - debt_b
+                        ps_s = (eq_s * 1000) / shares_m if shares_m > 0 else 0
+                        is_base = (abs(w - wacc) < 0.01 and abs(g - tg) < 0.01)
+                        cls = ' class="sens-base"' if is_base else ''
+                        sens_html += f'<td{cls}>{fmt_price(ps_s)}</td>'
+                sens_html += '</tr>'
+            sens_html += '</tbody></table></div>'
+
         models_html += f"""<div class="model-card">
-          <div class="model-hdr"><span class="model-nm">DCF Model</span><span class="model-wt">Weight: {wts.get('DCF',0)*100:.0f}%</span><span class="model-tgt">{fmt_price(mp.get('DCF'))}</span></div>
-          <div class="model-meta">WACC: {dcf_d.get('wacc_pct',0):.1f}% | Terminal Growth: {dcf_d.get('terminal_growth_pct',0):.1f}% | TV as % of EV: {tv_pct:.0f}%</div>
-          {dcf_tbl}</div>"""
+          <div class="model-hdr"><span class="model-nm">DCF Model</span><span class="model-wt">Weight: {wts.get('DCF',0)*100:.0f}%</span><span class="model-tgt">{fmt_price(mp.get('DCF') or dcf_ps)}</span></div>
+          <div class="model-meta">WACC: {wacc:.1f}% | Terminal Growth: {tg:.1f}% | TV as % of EV: {tv_pct:.0f}%</div>
+          {dcf_tbl}{bridge_html}{sens_html}</div>"""
     elif 'DCF' in excluded:
         dcf_note = h13pre.get('dcf_reference_note', 'DCF excluded for this company type.')
         models_html += f"""<div class="model-card strat-iso">
@@ -781,62 +1024,101 @@ def sec_valuation(data):
           <div class="model-meta">Div Yield: {safe_get(ddm_d,'dividend_yield_pct',default=0):.1f}% | Div Growth: {safe_get(ddm_d,'dividend_growth_pct',default=0):.1f}%</div></div>"""
 
     # Blended
-    cc = {'HIGH':'#4caf7c','MODERATE':'#d4a84c','LOW':'#d4a84c','VERY LOW':'#c75050'}.get(conf,'#999')
+    cc = CONF_CLR.get(conf, CLR['muted'])
     blended_html = f"""<div class="blended-sum">
-      <div class="bl-tgt"><div class="bl-label">Blended 12-Month Target</div>
+      <div class="bl-tgt"><div class="bl-label">加权目标价 Blended Target</div>
         <div class="bl-price">{fmt_price(blended)}</div>
-        <div class="bl-up" style="color:#00c853">+{fmt_pct(upside)} upside</div></div>
-      <div class="bl-meta"><span>Confidence: <strong style="color:{cc}">{conf}</strong></span>
-        <span>Variance: {fmt_pct(h1316.get('model_variance_pct'))}</span>
+        <div class="bl-up" style="color:{CLR['green_b'] if upside and upside > 0 else CLR['red_b']}">{"+" if upside and upside > 0 else ""}{fmt_pct(upside)} {"upside" if upside and upside > 0 else "downside"}</div></div>
+      <div class="bl-meta"><span>置信度: <strong style="color:{cc}">{conf}</strong></span>
+        <span>模型方差: {fmt_pct(h1316.get('model_variance_pct'))}</span>
         <span>PEG: {fmt_num(h1316.get('peg_ratio'))}</span></div></div>"""
 
     # Sanity Gates
     gates = safe_get(vo, 'sanity_gates', 'gates') or []
     gh = '<div class="gates-grid">'
     for g in gates:
-        sc = '#4caf7c' if g.get('result')=='PASS' else '#c75050'
+        sc = CLR['green_b'] if g.get('result')=='PASS' else CLR['red_b']
         gh += f'<div class="gate-it"><span class="gate-st" style="color:{sc}">{g.get("result","")}</span><span class="gate-nm">{g.get("name","")}</span><span class="gate-vl">{g.get("value","")}</span></div>'
     gh += '</div>'
 
-    interp = md_to_html(data.get('step15_md', ''))
+    interp_prose = prose_with_collapse(data.get('step15_md', ''), "展开估值模型完整解读")
 
-    return f"""<div class="section" id="valuation"><h2>Valuation</h2>
+    return f"""<div class="section" id="valuation"><h2>估值分析 Valuation</h2>
       <div class="val-method">Method: {' + '.join(f'{m} {wts.get(m,0)*100:.0f}%' for m in active)}{f' | Excluded: {", ".join(excluded)}' if excluded else ''}</div>
       {models_html}{blended_html}
-      <h3>Sanity Gates ({safe_get(vo,"sanity_gates","overall",default="N/A")})</h3>{gh}
-      <h3>Model Interpretation</h3><div class="analysis-prose">{interp}</div></div>"""
+      <h3>合理性检验 Sanity Gates ({safe_get(vo,"sanity_gates","overall",default="N/A")})</h3>{gh}
+      <h3>模型解读 Model Interpretation</h3>{interp_prose}</div>"""
 
 def sec_industry(data):
     h13pre = data.get('h13pre') or {}
     analysis = md_to_html(data.get('step14_md', ''))
     ct = h13pre.get('company_type_label', '')
-    return f"""<div class="section" id="industry"><h2>Industry Analysis: {ct}</h2>
+    return f"""<div class="section" id="industry"><h2>行业分析 Industry Analysis: {ct}</h2>
       <details class="industry-detail"><summary>展开行业分析详情 ▶</summary>
       <div class="analysis-prose">{analysis}</div></details></div>"""
 
 def sec_scenarios(data):
-    h17 = data.get('h17') or {}
-    rec = h17.get('recommendation', 'N/A'); exp_r = h17.get('expected_annual_return_pct', 0)
-    rr = h17.get('risk_reward_ratio', 0); scenarios = h17.get('scenarios', {})
-    rc = {'BUY':'#4caf7c','HOLD':'#d4a84c','SELL':'#c75050'}.get(rec,'#999')
+    h17 = data.get('h17') or {}; h1316 = data.get('h1316') or {}
+    rec = h17.get('recommendation', 'N/A')
+    exp_r = h17.get('expected_annual_return_pct') or safe_get(h17,'expected_value_5yr','weighted_annualized_pct',default=0)
+    rr_raw = h17.get('risk_reward_ratio', 0) or 0
+    rr = rr_raw if isinstance(rr_raw, (int, float)) else 0
+    # Scenarios: try h17 first, fallback to h1316
+    scenarios = h17.get('scenarios') or h1316.get('scenarios') or {}
+    # Auto-calculate risk/reward if not provided
+    if not rr or rr < 0.01:
+        current = h17.get('current_price') or data.get('current_price') or 0
+        s_bull = scenarios.get('bull') or safe_get(h1316, 'scenarios', 'bull', default={})
+        s_bear = scenarios.get('bear') or safe_get(h1316, 'scenarios', 'bear', default={})
+        s_base = scenarios.get('base') or safe_get(h1316, 'scenarios', 'base', default={})
+        bull_tgt = s_bull.get('fy5_target') or s_bull.get('target') or 0
+        bear_tgt = s_bear.get('fy5_target') or s_bear.get('target') or 0
+        base_tgt = s_base.get('fy5_target') or s_base.get('target') or 0
+        if current and bear_tgt and current > bear_tgt and bull_tgt > current:
+            # Standard: upside / downside from current price
+            rr = (bull_tgt - current) / (current - bear_tgt)
+        elif base_tgt and bear_tgt and bull_tgt and base_tgt > bear_tgt:
+            # All scenarios positive: use skew ratio (bull-base) / (base-bear)
+            rr = (bull_tgt - base_tgt) / (base_tgt - bear_tgt)
+    # Merge probability from h17.scenario_probabilities if available
+    sp = h17.get('scenario_probabilities') or {}
+    for key in ['bull','base','bear']:
+        if key in scenarios and not scenarios[key].get('prob'):
+            scenarios[key]['prob'] = safe_get(sp, key, 'probability_pct', default='')
+    rc = REC_CLR.get(rec, CLR['muted'])
 
     stbl = '<table class="scenario-tbl"><thead><tr><th>Scenario</th><th>Prob.</th><th>FY+5 EPS</th><th>PE</th><th>5yr Target</th><th>Dividend</th><th>Total Return</th><th>Annualized</th></tr></thead><tbody>'
-    for key, label, color in [('bull','Bull','#4caf7c'),('base','Base','#5a8ec7'),('bear','Bear','#d4a84c')]:
+    for key, label, color in [('bull','Bull',CLR['green_b']),('base','Base',CLR['blue_b']),('bear','Bear',CLR['yellow_b'])]:
         s = scenarios.get(key, {})
-        stbl += f'<tr style="border-left:4px solid {color}"><td><strong style="color:{color}">{label}</strong></td><td>{s.get("prob","")}%</td><td>{fmt_eps(s.get("fy5_nongaap_eps") or s.get("fy5_gaap_eps"))}</td><td>{fmt_num(s.get("fy5_pe"),1)}x</td><td>{fmt_price(s.get("target"))}</td><td>{fmt_price(s.get("dividend_5yr_cumulative"))}</td><td>{fmt_pct(s.get("total_return_pct"))}</td><td><strong>{fmt_pct(s.get("annualized_pct"))}</strong></td></tr>'
+        tgt = s.get('target') or s.get('fy5_target') or 0
+        div5 = s.get('dividend_5yr_cumulative') or safe_get(h17,'total_return_components','cumulative_dividends_5yr',default=0)
+        stbl += f'<tr style="border-left:4px solid {color}"><td><strong style="color:{color}">{label}</strong></td><td>{s.get("prob","")}%</td><td>{fmt_eps(s.get("fy5_nongaap_eps") or s.get("fy5_gaap_eps"))}</td><td>{fmt_num(s.get("fy5_pe"),1)}x</td><td>{fmt_price(tgt)}</td><td>{fmt_price(div5)}</td><td>{fmt_pct(s.get("total_return_pct"))}</td><td><strong>{fmt_pct(s.get("annualized_pct"))}</strong></td></tr>'
     stbl += '</tbody></table>'
 
-    thesis = truncate_text(h17.get('key_thesis', ''), 350)
-    risk = truncate_text(h17.get('primary_risk', ''), 350)
-    catalyst = truncate_text(h17.get('catalyst_timeline', ''), 350)
-    return f"""<div class="section" id="scenarios"><h2>Scenario Analysis & Recommendation</h2>
+    def _to_str(val, max_chars=350):
+        if isinstance(val, list):
+            parts = []
+            for item in val:
+                if isinstance(item, dict):
+                    parts.append(f"{item.get('event','')}: {item.get('impact','')}")
+                else:
+                    parts.append(str(item))
+            val = ' | '.join(parts)
+        return truncate_text(str(val or ''), max_chars)
+    thesis = _to_str(h17.get('key_thesis', ''))
+    risk = _to_str(h17.get('primary_risk', ''))
+    catalyst = _to_str(h17.get('catalyst_timeline', ''))
+    return f"""<div class="section" id="scenarios"><h2>情景分析与建议 Scenarios</h2>
       <div class="rec-sum"><div class="rec-big" style="color:{rc}">{rec}</div>
-        <div class="rec-det"><span>Expected Annual Return: <strong>{fmt_pct(exp_r)}</strong></span>
-          <span>Risk/Reward: <strong>{fmt_num(rr)}:1</strong></span></div></div>
+        <div class="rec-det"><span>预期年化回报: <strong>{fmt_pct(exp_r)}</strong></span>
+          <span>风险收益比: <strong>{f'{rr:.1f}:1' if rr and rr > 0.01 else 'N/A'}</strong></span></div></div>
+      <div class="rec-note" style="font-size:0.78em;color:#888;margin-top:2px">{
+        '(5yr Bull/Bear 均高于现价，比率=上偏/下偏 vs Base)' if (rr and rr > 0.01 and bear_tgt and current and bear_tgt > current) else ''
+      }</div>
       {stbl}
-      <div class="box-thesis"><h4>Investment Thesis</h4><p>{fmt_inline(thesis)}</p></div>
-      <div class="box-risk"><h4>Primary Risk</h4><p>{fmt_inline(risk)}</p></div>
-      <div class="box-cat"><h4>Catalyst Timeline</h4><p>{fmt_inline(catalyst)}</p></div></div>"""
+      <div class="box-thesis"><h4>核心论点 Key Thesis</h4><p>{fmt_inline(thesis)}</p></div>
+      <div class="box-risk"><h4>主要风险 Primary Risk</h4><p>{fmt_inline(risk)}</p></div>
+      <div class="box-cat"><h4>催化剂时间线 Catalyst Timeline</h4><p>{fmt_inline(catalyst)}</p></div></div>"""
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -859,10 +1141,18 @@ CSS = """
   --dim:#6b6860;        /* muted brown-gray — secondary text */
   --gold:#8b7332;       /* darker institutional gold — headers */
   --gold-dim:#a8924a;   /* lighter gold for accents */
-  --green:#2e7d54;      /* deep institutional green */
-  --red:#a63d3d;        /* deep institutional red */
-  --yellow:#8b7332;     /* warm amber = same as gold */
-  --blue:#3a6d9e;       /* steel blue */
+  --green:#2e7d54;      /* positive: PASS / ELITE / BUY / strengths */
+  --red:#a63d3d;        /* negative: FAIL / DISTRESSED / SELL / risks */
+  --yellow:#b8860b;     /* caution: WARNING / MODERATE / HOLD / watch */
+  --blue:#3a6d9e;       /* neutral: info / SOUND / Base Case */
+  --green-bright:#4caf7c;  /* lighter green for badges/accents */
+  --red-bright:#c75050;    /* lighter red for badges/accents */
+  --yellow-bright:#d4a84c; /* lighter amber for badges/accents */
+  --blue-bright:#5a8ec7;   /* lighter blue for badges/accents */
+  --green-bg:rgba(46,125,84,.06);
+  --red-bg:rgba(166,61,61,.06);
+  --yellow-bg:rgba(184,134,11,.06);
+  --blue-bg:rgba(58,109,158,.06);
   --fy1-bg:rgba(58,109,158,.08);
   --fy1-bdr:#3a6d9e;
   --fy5-bg:rgba(120,90,160,.08);
@@ -959,9 +1249,14 @@ body{background:var(--bg);color:var(--text);
 .health-hdr{display:flex;align-items:center;gap:18px;margin-bottom:18px}
 .health-bdg{padding:8px 28px;border-radius:4px;font-weight:700;font-size:15px;color:#fff;letter-spacing:1px}
 .health-sc{font-size:14px;color:var(--dim)}
+.health-det{font-size:13px;color:var(--dim)}
+.health-verdict{font-size:13px;color:var(--dim);margin:12px 0;padding:10px 14px;background:var(--card2);border-radius:4px;border-left:3px solid var(--gold-dim);line-height:1.5}
+.art-badge{font-size:13px;color:var(--dim);margin-bottom:14px}
 .pillar-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:18px}
-.pillar{display:flex;justify-content:space-between;padding:12px 16px;background:var(--card2);border-radius:4px;border:1px solid var(--bdr)}
+.pillar{display:flex;flex-direction:column;padding:12px 16px;background:var(--card2);border-radius:4px;border:1px solid var(--bdr)}
+.p-top{display:flex;justify-content:space-between;align-items:center}
 .p-nm{font-size:13px;color:var(--dim)}.p-rt{font-size:13px;font-weight:700}
+.p-metric{font-size:11px;color:var(--dim);margin-top:4px;display:block}
 
 /* ── Valuation ── */
 .val-method{font-size:12px;color:var(--dim);margin-bottom:18px;padding:10px 14px;background:var(--card2);
@@ -1012,9 +1307,9 @@ body{background:var(--bg);color:var(--text);
 .scenario-tbl td{padding:11px 14px;text-align:right;border-bottom:1px solid var(--bdr)}
 .scenario-tbl td:first-child{text-align:left}
 .box-thesis,.box-risk,.box-cat{padding:18px 22px;border-radius:6px;margin-top:14px}
-.box-thesis{background:rgba(46,125,84,.06);border-left:3px solid var(--green)}
-.box-risk{background:rgba(166,61,61,.06);border-left:3px solid var(--red)}
-.box-cat{background:rgba(58,109,158,.06);border-left:3px solid var(--blue)}
+.box-thesis{background:var(--green-bg);border-left:3px solid var(--green)}
+.box-risk{background:var(--red-bg);border-left:3px solid var(--red)}
+.box-cat{background:var(--blue-bg);border-left:3px solid var(--blue)}
 .box-thesis h4,.box-risk h4,.box-cat h4{font-size:13px;margin-bottom:8px;color:var(--text);text-transform:uppercase;letter-spacing:.3px}
 .box-thesis p,.box-risk p,.box-cat p{font-size:13px;color:var(--dim);line-height:1.7}
 
@@ -1043,12 +1338,89 @@ body{background:var(--bg);color:var(--text);
 .industry-detail summary:hover{color:var(--gold-dim)}
 .industry-detail[open] summary{margin-bottom:10px}
 
+/* ── Summary Bullets + Collapsible ── */
+.summary-bullets{margin:14px 0 8px 18px;padding:0}
+.summary-bullets li{font-size:14px;line-height:1.75;color:var(--text);margin-bottom:10px}
+.summary-bullets li strong{color:#1a1816}
+.prose-collapse{margin-top:8px}
+.prose-collapse summary{cursor:pointer;font-size:13px;color:var(--gold);font-weight:600;padding:8px 0;user-select:none}
+.prose-collapse summary:hover{color:var(--gold-dim)}
+.prose-collapse[open] summary{margin-bottom:8px}
+
+/* ── DCF Bridge ── */
+.dcf-bridge{max-width:420px;margin:18px auto;background:var(--card2);border-radius:8px;padding:18px 22px;border:1px solid var(--bdr)}
+.bridge-row{display:flex;justify-content:space-between;padding:6px 0;font-size:14px;color:var(--dim);border-bottom:1px solid var(--bdr)}
+.bridge-row:last-child{border-bottom:none}
+.bridge-row span:last-child{font-weight:600;color:var(--text);font-variant-numeric:tabular-nums}
+.bridge-total{font-weight:700;color:var(--text);border-top:2px solid var(--bdr2);padding-top:8px}
+.bridge-total span{color:var(--text)!important}
+.bridge-add span:first-child::before{content:'';color:var(--green)}
+.bridge-sub span:first-child::before{content:'';color:var(--red)}
+.bridge-final{background:rgba(139,115,50,.08);margin:6px -22px -18px;padding:12px 22px;border-radius:0 0 8px 8px}
+.bridge-final span{color:var(--gold)!important;font-size:16px;font-weight:800}
+
+/* ── DCF Sensitivity ── */
+.dcf-sens{margin-top:18px}
+.dcf-sens h4{color:var(--gold);font-size:13px;text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px}
+.sens-table{width:auto;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums;margin:0 auto}
+.sens-table th{background:var(--card2);padding:8px 16px;text-align:center;color:var(--gold);border:1px solid var(--bdr);font-weight:600}
+.sens-table td{padding:8px 16px;text-align:center;border:1px solid var(--bdr)}
+.sens-table td.row-label{text-align:left;font-weight:600;color:var(--text);background:var(--card2)}
+.sens-table td.sens-base{background:rgba(139,115,50,.12);font-weight:700;color:var(--gold)}
+.tv-tag{font-size:11px;color:var(--dim);font-style:italic}
+.stage-divider td{text-align:center!important;font-size:11px;color:var(--dim);font-style:italic;
+  background:var(--card2);letter-spacing:.3px;padding:6px}
+
 .report-footer{text-align:center;padding:28px;color:var(--dim);font-size:11px;letter-spacing:.5px;
   border-top:1px solid var(--bdr);margin-top:16px}
 
 @media(max-width:900px){.metrics-bar{grid-template-columns:repeat(3,1fr)}.pc-grid{grid-template-columns:1fr}
 .ratio-grid{grid-template-columns:repeat(3,1fr)}.pillar-grid{grid-template-columns:repeat(2,1fr)}.gates-grid{grid-template-columns:1fr}}
 """
+
+
+def sec_pipeline_checklist(data):
+    pv = data.get('pipeline_val') or {}
+    h1316 = data.get('h1316') or {}
+    h17 = data.get('h17') or {}
+    checks = pv.get('checks', [])
+    total = pv.get('total', 0)
+    passed = pv.get('pass', 0)
+    failed = pv.get('fail', 0)
+    sanity = h1316.get('sanity_gates_overall', '')
+    failures = h1316.get('sanity_gate_failures', [])
+    conf = h1316.get('model_confidence', 'N/A')
+    var_pct = h1316.get('model_variance_pct', 0)
+    rec = h17.get('recommendation', 'N/A')
+    exp_r = h17.get('expected_annual_return_pct', 0)
+    if not checks and not sanity:
+        return ""
+    rows = ""
+    for c in checks:
+        res = c.get('result', '')
+        color = CLR['green_b'] if res == 'PASS' else CLR['red_b']
+        icon = 'PASS' if res == 'PASS' else 'FAIL'
+        rows += f'<tr><td style="color:{color};font-weight:700">{icon}</td><td>{c.get("id","")}</td><td>{c.get("desc","")}</td></tr>'
+    chk_tbl = ""
+    if rows:
+        verdict_clr = CLR['green_b'] if failed == 0 else CLR['yellow_b'] if failed <= 1 else CLR['red_b']
+        chk_tbl = f"""<h3>Pipeline Validation ({passed}/{total})</h3>
+          <div style="margin-bottom:10px"><span style="color:{verdict_clr};font-weight:700">{passed}/{total} PASS</span>
+          {f' — {failed} FAIL' if failed else ''}</div>
+          <table class="data-table"><thead><tr><th style="width:60px">Result</th><th style="width:80px">ID</th><th>Description</th></tr></thead><tbody>{rows}</tbody></table>"""
+    sanity_html = ""
+    if sanity:
+        sanity_html = f'<h3>Sanity Gates: {sanity}</h3>'
+        if failures:
+            sanity_html += '<ul>' + ''.join(f'<li style="color:{CLR["yellow_b"]}">{f}</li>' for f in failures) + '</ul>'
+    summary = f"""<div class="checklist-summary">
+      <div class="m-card"><div class="m-label">Recommendation</div><div class="m-val" style="color:{REC_CLR.get(rec, CLR['muted'])}">{rec}</div></div>
+      <div class="m-card"><div class="m-label">Expected Return</div><div class="m-val">{fmt_pct(exp_r)}/yr</div></div>
+      <div class="m-card"><div class="m-label">Model Confidence</div><div class="m-val">{conf}</div></div>
+      <div class="m-card"><div class="m-label">Model Variance</div><div class="m-val">{fmt_pct(var_pct)}</div></div>
+    </div>"""
+    return f"""<div class="section" id="checklist"><h2>验证检查表 Validation Checklist</h2>
+      {summary}{sanity_html}{chk_tbl}</div>"""
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -1064,6 +1436,7 @@ def generate_report(data):
         sec_overview(data), sec_metrics(data), sec_moat(data), sec_pros_cons(data),
         sec_pe_channel(data), sec_is(data), sec_bs(data), sec_cf(data), sec_consensus(data), sec_health(data),
         sec_valuation(data), sec_industry(data), sec_scenarios(data),
+        sec_pipeline_checklist(data),
     ]
 
     return f"""<!DOCTYPE html>

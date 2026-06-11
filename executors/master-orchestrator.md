@@ -7,6 +7,13 @@
 
 ---
 
+## GLOBAL LANGUAGE RULE (applies to ALL subagents)
+
+所有分析文字用中文写，平实直白，像跟懂投资的朋友聊天。短句优先。
+金融术语保留英文: EBITDA, FCF, PE, EV, ROIC, WACC, SBC, CapEx, OCF, DCF, PEG, D&A, NI, EPS, GM, OM, NM, TAM, CAGR, DPS, ROE, ROA 等。
+表格 header、评分（PASS/FAIL, X/10）和 HANDOFF JSON key/value 仍用英文。
+每个 subagent prompt 必须包含: "语言: 遵循 master-orchestrator GLOBAL LANGUAGE RULE — 分析用中文，金融术语保留英文。"
+
 ## TRIGGER
 
 User says any of:
@@ -105,6 +112,8 @@ If any script fails → diagnose and fix before continuing.
 ```
 你是股票分析师。执行 {TICKER} 的 Steps 0-4 定性分析。
 
+语言: 遵循 master-orchestrator GLOBAL LANGUAGE RULE — 分析用中文，金融术语保留英文。
+
 工作目录: C:\Users\nathan\.claude\skills\stock-valuation-pro-v8.0
 
 ## Step 0: 数据确认
@@ -183,6 +192,8 @@ Step 8 (B4) runs AFTER B1-B3 complete (depends on their handoffs).
 ```
 你是财务分析师 subagent。只写分析文字，不输出任何表格。
 
+语言: 遵循 master-orchestrator GLOBAL LANGUAGE RULE — 分析用中文，金融术语保留英文。
+
 工作目录: C:\Users\nathan\.claude\skills\stock-valuation-pro-v8.0
 
 表格已由 Python 预渲染在 step5_tables.html 中。你不需要格式化或输出任何表格。
@@ -211,6 +222,8 @@ Step 8 (B4) runs AFTER B1-B3 complete (depends on their handoffs).
 
 ```
 你是财务分析师 subagent。只写分析文字，不输出任何表格。
+
+语言: 遵循 master-orchestrator GLOBAL LANGUAGE RULE — 分析用中文，金融术语保留英文。
 
 工作目录: C:\Users\nathan\.claude\skills\stock-valuation-pro-v8.0
 
@@ -241,6 +254,8 @@ Step 8 (B4) runs AFTER B1-B3 complete (depends on their handoffs).
 
 ```
 你是财务分析师 subagent。只写分析文字，不输出任何表格。
+
+语言: 遵循 master-orchestrator GLOBAL LANGUAGE RULE — 分析用中文，金融术语保留英文。
 
 工作目录: C:\Users\nathan\.claude\skills\stock-valuation-pro-v8.0
 
@@ -318,6 +333,8 @@ Save: `cache/{TICKER}/handoff_step8.json` + `cache/{TICKER}/step8_full_output.md
 ```
 你是股票分析师。执行 {TICKER} 的 Steps 9-12b + 12.5 + 13-pre (预测 + WACC + 公司分类确认)。
 
+语言: 遵循 master-orchestrator GLOBAL LANGUAGE RULE — 分析用中文，金融术语保留英文。Interpretive Report 用中文，Parameter JSON 的 key/value 和 _justification 用英文。
+
 工作目录: C:\Users\nathan\.claude\skills\stock-valuation-pro-v8.0
 
 ## Step 9-12b: 5-Year Forecast
@@ -381,6 +398,8 @@ Save: `cache/{TICKER}/handoff_step8.json` + `cache/{TICKER}/step8_full_output.md
 ```
 你是估值分析师。执行 {TICKER} 的 valuation parameter filling (Call 1 of 4)。
 
+语言: 此步骤只输出 JSON，无需中文。JSON key/value 和 _justification 用英文。
+
 工作目录: C:\Users\nathan\.claude\skills\stock-valuation-pro-v8.0
 
 遵循: executors/step-13-fill-params.md
@@ -424,6 +443,8 @@ Verify output: `cache/{TICKER}/{ticker}_valuation_params_valuation_output.json`
 ```
 你是行业分析师。执行 {TICKER} 的 type-specific industry analysis (Call 3 of 4)。
 
+语言: 遵循 master-orchestrator GLOBAL LANGUAGE RULE — 分析用中文，金融术语保留英文。
+
 工作目录: C:\Users\nathan\.claude\skills\stock-valuation-pro-v8.0
 
 遵循: executors/step-14-industry-analysis.md
@@ -460,6 +481,8 @@ After both complete, proceed to Phase 4d.
 
 ```
 你是估值分析师。执行 {TICKER} 的 model interpretation (Call 4 of 4, post-engine)。
+
+语言: 遵循 master-orchestrator GLOBAL LANGUAGE RULE — 分析用中文，金融术语保留英文。
 
 工作目录: C:\Users\nathan\.claude\skills\stock-valuation-pro-v8.0
 
@@ -511,6 +534,8 @@ Checks step14_industry_analysis.md and step15_model_interpretation.md for:
 
 ```
 你是股票分析师。执行 {TICKER} 的 Step 17 情景分析和投资结论。
+
+语言: 遵循 master-orchestrator GLOBAL LANGUAGE RULE — 情景叙述和投资结论用中文，金融术语保留英文。
 
 工作目录: C:\Users\nathan\.claude\skills\stock-valuation-pro-v8.0
 
@@ -641,7 +666,7 @@ For each of these steps, the HTML report section is constructed as:
 ### Report Design Rules:
 遵循: executors/report-design-spec.md
 
-语言: 中文 section headers + English financial keywords (GAAP PE, FCF, EBITDA, Revenue)
+语言: 遵循 GLOBAL LANGUAGE RULE — 分析文字用中文，金融术语 (GAAP PE, FCF, EBITDA, Revenue) 保留英文
 
 ### CRITICAL — DCF 10-Year Projection Table (完整版)
 

@@ -28,6 +28,12 @@ OUTPUT CONTRACT:
   → Generic qualifiers without a metric citation = REJECTED.
   → Final output includes: 1 pre-flight check block + pipeline completion summary.
 
+LANGUAGE:
+  用中文写所有分析文字（Evidence, Peer Comparison, Financial Transmission 的内容），平实直白。
+  说"护城河在加深"而不是"moat is widening"。
+  金融术语（PE, FCF, ROIC, CAGR, SBC）保留英文不翻译，但解释用中文。
+  HANDOFF JSON key/value 仍用英文。
+
 ---
 
 ## TOKEN-LEVEL FORMAT LOCK

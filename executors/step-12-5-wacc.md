@@ -24,6 +24,11 @@ OUTPUT CONTRACT:
   → EXACTLY: 1 Market State table + 1 WACC Calculation block + 1 Sensitivity table + 1 HANDOFF JSON
   → All calculations executable by Python (forecast_engine.py wacc functions)
 
+LANGUAGE:
+  分析文字（Market State 判断、ERP 推理、敏感性解读）用中文写，平实直白。
+  金融术语（WACC, Ke, Kd, CAPM, ERP, Beta, UST, Rf）保留英文不翻译。
+  计算公式和表格 header 用英文。HANDOFF JSON key/value 仍用英文。
+
 ---
 
 ## TOKEN-LEVEL FORMAT LOCK

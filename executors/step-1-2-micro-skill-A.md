@@ -25,6 +25,11 @@ OUTPUT CONTRACT:
   → Missing data fields → render cell as: N/A
   → Final output must include the HANDOFF JSON block (see Completion Gate).
 
+LANGUAGE:
+  用中文写所有分析文字和描述（business_model_zh, plain-language analogy 等），平实直白。
+  金融术语（Revenue, GM, OM, CAGR, TAM）保留英文不翻译，但解释用中文。
+  表格 header 和 HANDOFF JSON key/value 仍用英文。
+
 ---
 
 ## TOKEN-LEVEL FORMAT LOCK

@@ -22,5 +22,29 @@
     "scale_economy": {"score": 12, "anchor": "GM 46.9% +510bps 5yr, ROIC 52%, R&D仅8.3% vs MSFT 13%"},
     "total": 66,
     "grade": "STRONG MOAT"
+  },
+  "MSFT": {
+    "date": "2026-06-10",
+    "company": "Microsoft Corporation",
+    "type": "SaaS/Cloud Platform",
+    "switching_cost": {"score": 17, "anchor": "M365+Azure+AD+Teams+Copilot全栈锁定, RPO $400B(2yr duration), 78%经常性收入, Copilot加深AI工作流锁定"},
+    "network_effect": {"score": 14, "anchor": "LinkedIn 1.3B会员+GitHub 100M+开发者+Azure AI $37B ARR, 多平台组合效应, 但无单一Visa级密度"},
+    "cost_advantage": {"score": 14, "anchor": "GM 68.8%($281.7B规模), OM +400bps 4yr, 自研芯片Cobalt/Maia, 3家云寡头之一"},
+    "intangible_assets": {"score": 16, "anchor": "M365 ASP 2-3x Google Workspace, Copilot $30/user溢价, OpenAI独家合作, FedRAMP/IL5-6政府认证"},
+    "scale_economy": {"score": 17, "anchor": "OM 45.6%(+400bps 4yr), R&D/Rev 11.5%(-350bps 5yr), Rev/Emp $1.24M, Cloud $54B/Q"},
+    "total": 78,
+    "grade": "STRONG MOAT"
+  },
+  "MCD": {
+    "date": "2026-06-11",
+    "company": "McDonald's Corporation",
+    "type": "QSR Franchise",
+    "switching_cost": {"score": 6, "anchor": "消费者零转换成本(QSR结构性弱点), 但B端加盟商20年合约+$1-2M定制装修锁定"},
+    "network_effect": {"score": 8, "anchor": "非经典双边平台, 但42K门店供应链采购力+广告摊薄+150M会员数据创造准网络效应"},
+    "cost_advantage": {"score": 16, "anchor": "全球#1 QSR供应链碾压, GM 57.4%(QSR最高), OM 46%, 42K门店sheer scale无人能及"},
+    "intangible_assets": {"score": 18, "anchor": "Top 10全球品牌$216B, 20年特许合约锁定42K加盟商, 不动产收租模式地段不可复制"},
+    "scale_economy": {"score": 20, "anchor": "GM 40%→57%(refranchising), OM 46%(QSR最高), SGA 9.5%持续降, 加盟商承担可变成本"},
+    "total": 68,
+    "grade": "STRONG MOAT"
   }
 }

@@ -79,8 +79,54 @@ Fill ONLY the relevant blocks from the template below.
 
 ### If DCF active (types 1,2,3,4,8,11):
 ```json
-{ "dcf_stage2_decay_factor": 0.80, "minority_interest_B": 0.0 }
+{
+  "dcf_stage2_decay_factor": 0.80,
+  "minority_interest_B": 0.0,
+  "fcf_margin_mature_pct": null,
+  "_fcf_margin_mature_justification": "...",
+  "capex_mature_pct": null,
+  "sbc_mature_pct": null
+}
 ```
+
+**fcf_margin_mature_pct — Stage 2 成熟期 FCF Margin 目标 (PRIMARY, IMPORTANT)**
+
+Engine Stage 2 (Years 6-10) 会将 Strict FCF margin (= (OCF−SBC−CapEx)/Revenue) 从 Stage 1 退出值**线性插值**到这个目标值。CapEx 会自动反推。这是 DCF 估值最重要的判断参数之一。
+
+**优先级**: fcf_margin_mature_pct > capex_mature_pct。设了前者就忽略后者。
+
+**如何判断 fcf_margin_mature_pct：**
+1. 查看公司 **pre-investment-cycle 的 Strict FCF margin**（正常年份）
+   - 如果没有 Strict FCF 数据，用 (OCF − CapEx) / Revenue 近似
+2. 查看**同行业成熟公司**当前的 FCF margin（见下表）
+3. 分析**结构性变化**：
+   - AI/cloud 转型 → 高毛利软件收入占比提升 → 成熟后 FCF margin 可能 **高于** 历史
+   - CapEx 重资产周期 → 结束后 FCF margin 大幅回升 → 必须设目标
+   - 竞争加剧 / 定价压力 → FCF margin 可能 **低于** 历史 → 保守设
+4. 目标值 = 历史正常水平 ± 结构性调整
+5. 在 `_fcf_margin_mature_justification` 写明推理过程
+
+**参考基准（Strict FCF margin = (OCF−SBC−CapEx)/Rev）：**
+| 公司类型 | FCF Margin 成熟期范围 | 典型公司 |
+|---|---|---|
+| Hyperscaler (cloud/AI) | 25-35% | MSFT pre-AI ~30%, GOOGL ~25% |
+| Enterprise SaaS | 20-30% | CRM ~25%, ADBE ~33% |
+| Consumer Tech | 25-35% | AAPL ~28%, META ~25% |
+| Semiconductor | 20-35% | NVDA cyclical, AVGO ~35% |
+| Industrial / Manufacturing | 8-15% | CAT ~12%, HON ~14% |
+| Retail / Consumer | 3-8% | WMT ~4%, COST ~3% |
+| Biotech (profitable) | 25-40% | LLY ~30%, ABBV ~35% |
+| Utilities | 5-15% | NEE ~8%, SO ~10% |
+
+**决策规则：**
+- Stage 1 退出 FCF margin 明显低于行业成熟水平（因 CapEx 高峰压制）→ **必须设** fcf_margin_mature_pct
+- Stage 1 退出 FCF margin 已接近行业成熟水平（差距 <5%）→ 可设 null（flat）
+- 不确定时，取行业基准的**中位数**，宁可保守
+
+**capex_mature_pct — 备选参数（fallback）**
+只有当 fcf_margin_mature_pct = null 时才生效。直接控制 CapEx/Rev 的衰减目标。
+适用于 CapEx 驱动型公司且难以判断整体 FCF margin 的场景（如重资产周期早期）。
+sbc_mature_pct 大多数情况设 null（SBC/Rev 一般稳定）。
 
 ### If EV/EBITDA active (types 1,2,3,6,8,10,11,12):
 ```json

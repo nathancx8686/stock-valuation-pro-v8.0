@@ -374,34 +374,24 @@ def calculate_dcf(forecast_base, wacc_pct, terminal_growth_pct,
                   cash_B, debt_B, shares_M,
                   stage2_decay_factor=0.80,
                   minority_interest_B=0.0,
-                  historical_actuals=None):
+                  historical_actuals=None,
+                  capex_mature_pct=None,
+                  sbc_mature_pct=None,
+                  fcf_margin_mature_pct=None):
     """
     Three-stage DCF with full projection table (matches spreadsheet format).
 
     Stage 1 (Years 1-5):  Explicit forecast from forecast_engine (Revenue, FCF detail)
     Stage 2 (Years 6-10): Revenue growth decays from Stage 1 exit rate toward terminal g
-                          FCF Margin = Stage 1 final year FCF Margin (stabilized)
+                          FCF margin decays toward mature target (two modes, see below)
     Stage 3 (Year 10+):   Gordon Growth terminal value on Year 10 FCF
 
-    Args:
-        forecast_base: dict with FY+1E..FY+5E from forecast_engine
-        wacc_pct: discount rate (%)
-        terminal_growth_pct: perpetual growth rate (%)
-        cash_B: cash + short-term investments ($B)
-        debt_B: total debt ($B)
-        shares_M: diluted shares (millions)
-        stage2_decay_factor: how fast Stage 1 exit growth decays toward terminal g
-                             0.80 = each year retains 80% of prior excess growth
-        minority_interest_B: minority interest to deduct ($B), default 0
-        historical_actuals: optional list of dicts with historical data for the table
-                           [{"label": "FY2021", "revenue_B": 365.8, "fcf_B": 92.9}, ...]
-
-    Returns:
-        Full DCF output including:
-        - key_assumptions: input parameters summary
-        - projection_table: year-by-year Revenue/Growth/FCF/Margin/CV/PV
-        - valuation_bridge: EV → +Cash → -Debt → -Minority → Equity → /Shares → target
-        - dcf_per_share: final intrinsic value
+    Stage 2 FCF margin modes (priority order):
+      1. fcf_margin_mature_pct set → FCF margin linearly interpolates from S1 exit → target.
+         SBC/Rev stays flat at S1 exit; CapEx back-calculated for display.
+      2. capex_mature_pct set → CapEx/Rev and SBC/Rev decay toward targets;
+         FCF derived from components.
+      3. Neither set → all ratios flat from S1 exit (legacy behavior).
     """
     wacc = wacc_pct / 100.0
     tg = terminal_growth_pct / 100.0
@@ -439,29 +429,60 @@ def calculate_dcf(forecast_base, wacc_pct, terminal_growth_pct,
     s1_exit_rev = stage1_rows[-1]["revenue_B"]
     s1_exit_growth = stage1_rows[-1]["revenue_growth_pct"] / 100.0
     s1_exit_fcf_margin = stage1_rows[-1]["fcf_margin_pct"] / 100.0
+    s1_exit_sbc_pct = stage1_rows[-1]["sbc_B"] / s1_exit_rev if s1_exit_rev > 0 else 0
+    s1_exit_capex_pct = stage1_rows[-1]["capex_B"] / s1_exit_rev if s1_exit_rev > 0 else 0
 
     # ── Stage 2: Decay growth toward terminal g (Years 6-10) ──
+    # Determine FCF margin mode
+    use_fcf_margin_mode = fcf_margin_mature_pct is not None
+    s2_fcf_target = (fcf_margin_mature_pct / 100.0) if use_fcf_margin_mode else None
+    s2_capex_target = (capex_mature_pct / 100.0) if capex_mature_pct is not None else s1_exit_capex_pct
+    s2_sbc_target = (sbc_mature_pct / 100.0) if sbc_mature_pct is not None else s1_exit_sbc_pct
+    # OCF/Rev proxy = FCF margin + SBC/Rev + CapEx/Rev (used to back-calculate CapEx in margin mode)
+    s1_exit_ocf_pct = s1_exit_fcf_margin + s1_exit_sbc_pct + s1_exit_capex_pct
+
     stage2_rows = []
     prev_rev = s1_exit_rev
-    excess_growth = s1_exit_growth - tg  # growth above terminal rate
+    excess_growth = s1_exit_growth - tg
 
     for j in range(5):  # years 6-10
         year_idx = 6 + j
-        # Decay: each year, excess growth shrinks by decay_factor
         excess_growth = excess_growth * stage2_decay_factor
-        growth_rate = tg + excess_growth
-        # Floor: never grow below terminal growth rate
-        growth_rate = max(growth_rate, tg)
+        growth_rate = max(tg + excess_growth, tg)
+        t = (j + 1) / 5.0  # linear interpolation: 0.2 → 1.0
 
         rev = prev_rev * (1 + growth_rate)
-        fcf = rev * s1_exit_fcf_margin
+
+        if use_fcf_margin_mode:
+            # Mode 1: FCF margin drives everything
+            fcf_margin = s1_exit_fcf_margin + t * (s2_fcf_target - s1_exit_fcf_margin)
+            fcf = rev * fcf_margin
+            sbc_pct = s1_exit_sbc_pct  # SBC/Rev stays flat
+            sbc = rev * sbc_pct
+            # Back-calculate CapEx for display: OCF - SBC - FCF = CapEx
+            # OCF/Rev also improves linearly (operating leverage)
+            ocf_pct = s1_exit_ocf_pct + t * (s2_fcf_target + sbc_pct - s1_exit_ocf_pct) * 0.3
+            capex = rev * ocf_pct - sbc - fcf
+            if capex < 0:
+                capex = rev * sbc_pct * 0.5  # floor: CapEx at least ~half of SBC
+        else:
+            # Mode 2: CapEx/SBC decay drives FCF
+            capex_pct = s1_exit_capex_pct + t * (s2_capex_target - s1_exit_capex_pct)
+            sbc_pct = s1_exit_sbc_pct + t * (s2_sbc_target - s1_exit_sbc_pct)
+            sbc = rev * sbc_pct
+            capex = rev * capex_pct
+            fcf = rev * s1_exit_ocf_pct - sbc - capex
+            fcf_margin = fcf / rev if rev > 0 else 0
+
         stage2_rows.append({
             "year_idx": year_idx,
             "label": f"FY+{year_idx}E",
             "revenue_B": round(rev, 2),
             "revenue_growth_pct": round(growth_rate * 100, 1),
+            "sbc_B": round(sbc, 2),
+            "capex_B": round(capex, 2),
             "fcf_B": round(fcf, 2),
-            "fcf_margin_pct": round(s1_exit_fcf_margin * 100, 1),
+            "fcf_margin_pct": round(fcf_margin * 100, 1) if not use_fcf_margin_mode else round(fcf_margin * 100, 1),
         })
         prev_rev = rev
 
@@ -1115,39 +1136,138 @@ def blend_models(pe_result, dcf_result, ev_result, company_type,
 # SCENARIO TARGETS (Bull / Base / Bear)
 # ═══════════════════════════════════════════════════════════════
 
-def calculate_scenarios(forecast_output, pe_anchors, pe_bull_prem, pe_bear_disc,
-                        current_price, ke_pct):
+def _interp_percentile(pctiles, target):
     """
-    Bull/Base/Bear 5-year target prices using scenario EPS from forecast engine.
-    Bear/Bull EPS come from forecast_engine's bear_case/bull_case outputs.
+    Interpolate a specific percentile (e.g. P20, P80) from available knots.
+    pctiles: dict like {p10: 22.3, p25: 24.2, p50: 25.4, p75: 26.6, p90: 30.9}
+    target: int like 20 or 80
+    """
+    knots = sorted([(int(k[1:]), v) for k, v in pctiles.items() if k.startswith("p")])
+    if not knots:
+        return 0
+    for i, (p, v) in enumerate(knots):
+        if p == target:
+            return v
+        if p > target:
+            if i == 0:
+                return v
+            p0, v0 = knots[i - 1]
+            return v0 + (v - v0) * (target - p0) / (p - p0)
+    return knots[-1][1]
+
+
+def calculate_scenarios(forecast_output, pe_anchors, pe_bull_prem, pe_bear_disc,
+                        current_price, ke_pct,
+                        pe_percentiles=None, ust_10yr=None, fy0_eps=None,
+                        scenario_mode="pe", pb_percentiles=None, bvps_fy5e=None):
+    """
+    Bull/Base/Bear 5-year target prices.
+
+    v12.0: Two modes — PE or PB, both using direct percentile mapping.
+
+    PE mode (default):
+      Bull PE = P80, Base PE = P50, Bear PE = P20
+      Target = EPS × PE
+
+    PB mode (banks, heavy-asset):
+      Bull PB = P80, Base PB = P50, Bear PB = P20
+      Target = BVPS × PB
+      Set scenario_mode="pb", provide pb_percentiles and bvps_fy5e dict.
+
+    No interest rate adjustment — percentiles already reflect the historical
+    rate environment. Rate views belong in the LLM's narrative, not in
+    mechanical PE/PB adjustments.
     """
     ke = ke_pct / 100.0
     base_fy5 = forecast_output["base_case"]["FY+5E"]
-    pe_fy5 = pe_anchors[4]
+    pe_fy5 = pe_anchors[4] if pe_anchors else 0
 
+    # ── PE Mode ──
+    if scenario_mode == "pe":
+        base_eps = base_fy5["nongaap_eps"]
+        bull_fy5 = forecast_output.get("bull_case", {}).get("FY+5E", {})
+        bear_fy5 = forecast_output.get("bear_case", {}).get("FY+5E", {})
+        bull_eps = bull_fy5.get("nongaap_eps", base_eps * 1.15)
+        bear_eps = bear_fy5.get("nongaap_eps", base_eps * 0.80)
+
+        if pe_percentiles and all(k in pe_percentiles for k in ["p10", "p25", "p50", "p75"]):
+            bull_mult = round(_interp_percentile(pe_percentiles, 80), 1)
+            base_mult = round(_interp_percentile(pe_percentiles, 50), 1)
+            bear_mult = round(_interp_percentile(pe_percentiles, 20), 1)
+            method = "percentile_direct"
+        else:
+            base_mult = pe_fy5
+            bull_mult = round(pe_fy5 * pe_bull_prem, 1)
+            bear_mult = round(pe_fy5 * pe_bear_disc, 1)
+            method = "legacy_premium"
+
+        if bull_mult <= base_mult:
+            bull_mult = round(base_mult + 0.5, 1)
+        if bear_mult >= base_mult:
+            bear_mult = round(base_mult - 0.5, 1)
+
+        metric_label = "pe"
+        bull_metric, base_metric, bear_metric = bull_eps, base_eps, bear_eps
+        bull_m, base_m, bear_m = bull_mult, base_mult, bear_mult
+
+    # ── PB Mode ──
+    elif scenario_mode == "pb":
+        if not pb_percentiles or not bvps_fy5e:
+            raise ValueError("PB mode requires pb_percentiles and bvps_fy5e")
+
+        bull_bvps = bvps_fy5e.get("bull", bvps_fy5e["base"] * 1.10)
+        base_bvps = bvps_fy5e["base"]
+        bear_bvps = bvps_fy5e.get("bear", bvps_fy5e["base"] * 0.85)
+
+        bull_mult = round(_interp_percentile(pb_percentiles, 80), 2)
+        base_mult = round(_interp_percentile(pb_percentiles, 50), 2)
+        bear_mult = round(_interp_percentile(pb_percentiles, 20), 2)
+        method = "percentile_direct"
+
+        if bull_mult <= base_mult:
+            bull_mult = round(base_mult + 0.05, 2)
+        if bear_mult >= base_mult:
+            bear_mult = round(base_mult - 0.05, 2)
+
+        metric_label = "pb"
+        bull_metric, base_metric, bear_metric = bull_bvps, base_bvps, bear_bvps
+        bull_m, base_m, bear_m = bull_mult, base_mult, bear_mult
+
+    else:
+        raise ValueError(f"Unknown scenario_mode: {scenario_mode}")
+
+    # ── Compute targets ──
     scenarios = {}
 
-    # Base
-    base_eps = base_fy5["nongaap_eps"]
-    base_target = base_eps * pe_fy5
-    base_pv = base_target * pv_factor(ke, 5)
-    scenarios["base"] = _scenario_entry(base_eps, pe_fy5, base_target, base_pv, current_price)
+    for label, metric_val, mult_val in [
+        ("base", base_metric, base_m),
+        ("bull", bull_metric, bull_m),
+        ("bear", bear_metric, bear_m),
+    ]:
+        target = metric_val * mult_val
+        pv = target * pv_factor(ke, 5)
+        scenarios[label] = _scenario_entry(metric_val, mult_val, target, pv, current_price)
 
-    # Bull
-    bull_fy5 = forecast_output.get("bull_case", {}).get("FY+5E", {})
-    bull_eps = bull_fy5.get("nongaap_eps", base_eps * 1.15)
-    bull_pe = round(pe_fy5 * pe_bull_prem, 1)
-    bull_target = bull_eps * bull_pe
-    bull_pv = bull_target * pv_factor(ke, 5)
-    scenarios["bull"] = _scenario_entry(bull_eps, bull_pe, bull_target, bull_pv, current_price)
+    # ── Diagnostics ──
+    fy0 = fy0_eps or base_metric * 0.85
+    base_cagr = ((base_metric / fy0) ** 0.2 - 1) * 100 if fy0 > 0 else 5.0
+    bull_cagr = ((bull_metric / fy0) ** 0.2 - 1) * 100 if fy0 > 0 else 10.0
+    bear_cagr = ((bear_metric / fy0) ** 0.2 - 1) * 100 if fy0 > 0 else 2.0
 
-    # Bear
-    bear_fy5 = forecast_output.get("bear_case", {}).get("FY+5E", {})
-    bear_eps = bear_fy5.get("nongaap_eps", base_eps * 0.80)
-    bear_pe = round(pe_fy5 * pe_bear_disc, 1)
-    bear_target = bear_eps * bear_pe
-    bear_pv = bear_target * pv_factor(ke, 5)
-    scenarios["bear"] = _scenario_entry(bear_eps, bear_pe, bear_target, bear_pv, current_price)
+    scenarios["_pe_mapping"] = {
+        "method": method,
+        "scenario_mode": scenario_mode,
+        "metric_label": metric_label,
+        "fy0_metric": round(fy0, 2),
+        "base_cagr_pct": round(base_cagr, 1),
+        "bull_cagr_pct": round(bull_cagr, 1),
+        "bear_cagr_pct": round(bear_cagr, 1),
+        "bull_multiple": bull_m,
+        "base_multiple": base_m,
+        "bear_multiple": bear_m,
+        "percentiles_used": (pe_percentiles if scenario_mode == "pe" else pb_percentiles) or None,
+        "percentile_targets": "Bull=P80, Base=P50, Bear=P20",
+    }
 
     return scenarios
 
@@ -1359,6 +1479,9 @@ def run_valuation(val_params, forecast_output):
             stage2_decay_factor=p.get("dcf_stage2_decay_factor", 0.80),
             minority_interest_B=p.get("minority_interest_B", 0.0),
             historical_actuals=p.get("dcf_historical_actuals", None),
+            capex_mature_pct=p.get("capex_mature_pct"),
+            sbc_mature_pct=p.get("sbc_mature_pct"),
+            fcf_margin_mature_pct=p.get("fcf_margin_mature_pct"),
         )
         all_models["DCF"] = dcf
 
@@ -1488,9 +1611,23 @@ def run_valuation(val_params, forecast_output):
             blended["vs_current_pct"] = round(
                 ((sanity["capped_target"] - current_price) / current_price * 100), 1)
 
-    # ── Scenarios (only if PE model ran) ──
+    # ── Scenarios ──
     scenarios = None
-    if pe and p.get("pe_base_anchors"):
+    scenario_mode = p.get("scenario_mode", "pe")
+
+    if scenario_mode == "pb" and p.get("pb_percentiles") and p.get("bvps_fy5e"):
+        scenarios = calculate_scenarios(
+            forecast_output=forecast_output,
+            pe_anchors=p.get("pe_base_anchors", [0]*5),
+            pe_bull_prem=1.0, pe_bear_disc=1.0,
+            current_price=current_price,
+            ke_pct=ke_pct,
+            scenario_mode="pb",
+            pb_percentiles=p["pb_percentiles"],
+            bvps_fy5e=p["bvps_fy5e"],
+            fy0_eps=p.get("fy0_bvps"),
+        )
+    elif pe and p.get("pe_base_anchors"):
         scenarios = calculate_scenarios(
             forecast_output=forecast_output,
             pe_anchors=p["pe_base_anchors"],
@@ -1498,6 +1635,8 @@ def run_valuation(val_params, forecast_output):
             pe_bear_disc=p.get("pe_bear_discount", 0.85),
             current_price=current_price,
             ke_pct=ke_pct,
+            pe_percentiles=p.get("pe_percentiles"),
+            fy0_eps=p.get("fy0_gaap_eps_ttm"),
         )
 
     # ── Low-base distortion check ──

@@ -302,6 +302,111 @@ def run_validation(ticker, cache_dir):
     return failed == 0, handoff
 
 
+# ══════════════════════════════════════════════════════════════
+# Handoff Schema Validation
+# Catches LLM key-naming mistakes before report generation
+# ══════════════════════════════════════════════════════════════
+
+HANDOFF_SCHEMAS = {
+    "handoff_step1_4.json": {
+        "required_flat": ["company_name", "sector", "industry", "business_model_zh",
+                          "moat_total", "moat_max", "moat_grade", "moat_dimensions",
+                          "pros", "cons"],
+        "moat_max_value": 100,
+        "pros_cons_field": "detail",
+    },
+    "handoff_step5.json": {
+        "required_flat": ["ltm_revenue_B", "ltm_gm_pct", "ltm_om_pct", "ltm_eps",
+                          "pe_channel", "gng_ratio"],
+        "require_one_of": [["gng_ratio_median", "gaap_nongaap_ratio_5yr_median"]],
+    },
+    "handoff_step6.json": {
+        "required_flat": ["roe_pct", "net_debt_B"],
+    },
+    "handoff_step7.json": {
+        "required_flat": ["ltm_ocf_B", "ltm_fcf_B"],
+    },
+    "handoff_step8.json": {
+        "required_flat": ["articulation"],
+        "required_nested": {"health_score": ["health_class", "pillars"]},
+    },
+    "handoff_step17.json": {
+        "required_flat": ["recommendation", "expected_annual_return_pct", "current_price",
+                          "scenarios", "key_thesis", "primary_risk", "catalyst_timeline"],
+        "scenarios_keys": ["bull", "base", "bear"],
+        "scenario_fields": ["prob", "fy5_target", "annualized_pct"],
+    },
+}
+
+
+def validate_handoff_schemas(ticker, cache_dir):
+    print(f"\n  [Handoff Schema Validation]")
+    results = []
+
+    for fname, schema in HANDOFF_SCHEMAS.items():
+        path = os.path.join(cache_dir, fname)
+        if not os.path.exists(path):
+            results.append(check(f"S-{fname[:8]}", f"{fname} exists", False, "FILE MISSING"))
+            continue
+
+        data = load(path)
+
+        # Required flat keys
+        for key in schema.get("required_flat", []):
+            present = key in data
+            results.append(check(f"S-{key[:16]}", f"{fname}: has '{key}'",
+                present, f"{'FOUND' if present else 'MISSING — report will show N/A'}"))
+
+        # Moat max must be 100 (not 10)
+        if "moat_max_value" in schema:
+            mm = data.get("moat_max", 0)
+            results.append(check("S-moat_scale", f"{fname}: moat_max == {schema['moat_max_value']}",
+                mm == schema["moat_max_value"],
+                f"Got {mm} — {'CORRECT /20 scale' if mm == 100 else 'WRONG! Should be /20 per dim, total /100'}"))
+
+        # Pros/cons detail field
+        if "pros_cons_field" in schema:
+            field = schema["pros_cons_field"]
+            for lst_key in ["pros", "cons"]:
+                items = data.get(lst_key, [])
+                if items:
+                    has_field = all(field in it for it in items if isinstance(it, dict))
+                    results.append(check(f"S-{lst_key}_{field}", f"{fname}: {lst_key}[].{field} exists",
+                        has_field, f"{'OK' if has_field else f'MISSING — generator reads .{field} not .summary'}"))
+
+        # Require one of (e.g., gng_ratio_median or gaap_nongaap_ratio_5yr_median)
+        for group in schema.get("require_one_of", []):
+            found = any(k in data for k in group)
+            results.append(check(f"S-{'|'.join(g[:8] for g in group)}", f"{fname}: one of {group}",
+                found, f"{'FOUND' if found else 'MISSING — add flat key for generator'}"))
+
+        # Required nested
+        for parent, children in schema.get("required_nested", {}).items():
+            pdata = data.get(parent, {})
+            for child in children:
+                present = child in pdata
+                results.append(check(f"S-{parent[:6]}.{child[:8]}", f"{fname}: {parent}.{child}",
+                    present, f"{'FOUND' if present else 'MISSING'}"))
+
+        # Scenario structure
+        if "scenarios_keys" in schema:
+            scenarios = data.get("scenarios", {})
+            for sk in schema["scenarios_keys"]:
+                s = scenarios.get(sk, {})
+                for sf in schema.get("scenario_fields", []):
+                    present = sf in s
+                    results.append(check(f"S-{sk}_{sf[:8]}", f"{fname}: scenarios.{sk}.{sf}",
+                        present, f"{'FOUND' if present else 'MISSING — report table will be empty'}"))
+
+    passed_s = sum(1 for r in results if r)
+    total_s = len(results)
+    failed_s = total_s - passed_s
+    print(f"\n  Schema checks: {passed_s}/{total_s} passed")
+    if failed_s:
+        print(f"  WARNING: {failed_s} schema issue(s) — report may render incorrectly!")
+    return results
+
+
 if __name__ == "__main__":
     ticker = sys.argv[1].upper() if len(sys.argv) > 1 else "AAPL"
     cache_dir = os.path.join("cache", ticker)
@@ -311,4 +416,12 @@ if __name__ == "__main__":
         sys.exit(1)
 
     success, handoff = run_validation(ticker, cache_dir)
+
+    # Also run schema validation
+    schema_results = validate_handoff_schemas(ticker, cache_dir)
+    schema_failures = sum(1 for r in schema_results if not r)
+    if schema_failures:
+        print(f"\n  SCHEMA: {schema_failures} issue(s) found — fix handoff files before generating report")
+        success = False
+
     sys.exit(0 if success else 1)

@@ -22,7 +22,12 @@ FORBIDDEN:
   ✗ Re-deriving any metric already in HANDOFF (GM%, ROIC, FCF Margin, etc.)
   ✗ Reading full 10yr arrays — only latest FY + FY-1 for cross-check deltas
   ✗ Generating forward projections — forecasting belongs in Steps 9-12b
-  ✗ Prose paragraphs — structured output only
+  ✗ Prose paragraphs — structured output only (except 8D verdict)
+
+LANGUAGE:
+  8A/8B/8C: 表格 header、评分（PASS/FAIL, X/10, ELITE/SOUND）用英文。
+  8D Verdict: 用中文写分析，平实直白。金融术语保留英文。
+  HANDOFF JSON key/value 仍用英文。
 
 OUTPUT CONTRACT:
   → EXACTLY: 1 cross-check table + 1 WC efficiency table + 1 health scorecard + 1 verdict block
@@ -222,6 +227,11 @@ FINANCIAL HEALTH CLASS: [ELITE / SOUND / FRAGILE / DISTRESSED]
 ## 8D: VERDICT — STRENGTH & RISK (LLM ANALYSIS ZONE)
 
 **THIS IS THE ONLY LLM ANALYSIS SECTION IN STEP 8. Do not skip or abbreviate.**
+
+LANGUAGE — 用中文写 8D 的分析文字和 Verdict 判断，平实直白。
+说"现金流质量很高"而不是"cash flow quality is excellent"。
+金融术语（ROE, ROIC, ND/EBITDA, OCF/NI, SBC）保留英文不翻译，但解释要用中文。
+8A/8B/8C 的结构化表格 header、评分（PASS/FAIL, X/10）和 JSON 仍用英文。
 
 Output: EXACTLY 2 items + 1 synthesis paragraph. Each links a pillar score to valuation implication.
 

@@ -23,6 +23,12 @@ DATA INPUTS THIS CALL:
   8. cache/{TICKER}/key_metrics_annual.json   → ONLY: last 5yr diluted shares for trend
   9. cache/{TICKER}/earnings_call_summary.json → Management guidance for parameter justification
 
+LANGUAGE:
+  Interpretive Report（预测解读部分）用中文写，平实直白。
+  说"收入增速在放缓"而不是"revenue growth is decelerating"。
+  金融术语（Revenue, EPS, GM, OM, CapEx, SBC, OCF, FCF, CAGR）保留英文不翻译。
+  Parameter Sheet JSON（参数表）的 key/value 和 _justification 用英文。
+
 EARNINGS CALL INTEGRATION (MANDATORY for Parameter Sheet justifications):
   Every revenue_growth_rate justification MUST cite at least one of:
     - Management guidance number from `guidance_sentences` (e.g., "CFO guided 8-10% revenue growth")

@@ -6,6 +6,12 @@ Develop bull/base/bear scenarios with scenario-consistent PE multiples, calculat
 > **IMPORTANT**: Scenario PE multiples must follow `executors/pe-valuation-framework.md` SECTION 5.
 > Bull/bear PE must be derived from growth-consistent logic, not arbitrary multipliers.
 
+**LANGUAGE:**
+用中文写所有情景叙述和投资结论，平实直白，像跟懂投资的朋友聊天。
+说"牛市情景靠 AI 变现加速驱动"而不是"bull case is driven by AI monetization acceleration"。
+金融术语（PE, EPS, FCF, CAGR, DCF, WACC, DPS）保留英文不翻译，但解释用中文。
+表格 header、概率数字和 HANDOFF JSON key/value 仍用英文。
+
 **Hard Rules:**
 - Total return MUST include accumulated dividends over 5 years
 - Probabilities must sum to 100% (default: 20% bull / 55% base / 25% bear)
@@ -36,30 +42,62 @@ Develop bull/base/bear scenarios with scenario-consistent PE multiples, calculat
 
 <analysis_steps>
 
-## 17a: Scenario-Consistent PE Derivation
+## 17a: Scenario Multiple Derivation (v12.0)
 
-**Key Principle**: PE is not base_PE x fixed_multiplier. PE must reflect the growth rate in each scenario.
+**Key Principle**: Scenario multiples come DIRECTLY from historical percentile distribution.
+No LLM anchor blending, no interest rate adjustment. Clean and simple.
 
+**Two modes** (set `scenario_mode` in valuation_params.json):
+
+### PE Mode (default, most stocks)
 ```
-PE Selection Logic:
-  1. Get scenario FY+5E EPS growth rate (CAGR from FY0 to FY+5E)
-  2. Map growth to historical PE percentile:
-     - Bull growth (higher)  → P60-P75 range
-     - Base growth           → P40-P60 range
-     - Bear growth (lower)   → P15-P30 range
-  3. Cross-check with PEG: scenario_PE / scenario_growth should be < PEG_ceiling
-  4. Verify: Bull PE > Base PE > Bear PE (monotonic)
+Bull PE = P80    (interpolated from pe_percentiles)
+Base PE = P50
+Bear PE = P20
+Target = FY+5E EPS × PE
 ```
 
-**PE Percentile Mapping Table** (from valuation_params.json):
+### PB Mode (banks, heavy-asset, negative-earnings)
 ```
-Growth CAGR    | Suggested PE Range      | Rationale
->12%           | P65-P80                 | Premium for sustained high growth
-8-12%          | P45-P65                 | Mid-cycle
-5-8%           | P30-P45                 | Mature growth
-3-5%           | P15-P30                 | Near-terminal, value territory
-<3%            | P10-P20                 | Stagnation discount
+Bull PB = P80    (interpolated from pb_percentiles)
+Base PB = P50
+Bear PB = P20
+Target = FY+5E BVPS × PB
 ```
+
+Set `scenario_mode: "pb"` + provide `pb_percentiles` and `bvps_fy5e` in valuation_params.
+`bvps_fy5e` format: `{"base": 45.0, "bull": 50.0, "bear": 38.0}`
+
+**Implemented in `valuation_engine.py :: calculate_scenarios()`** — Python computes automatically.
+Percentile interpolation uses linear interpolation between available knots (p10/p25/p50/p75/p90).
+
+**Example (MCD PE mode)**:
+```
+pe_percentiles = {p10:22.3, p25:24.2, p50:25.4, p75:26.6, p90:30.9}
+
+              Percentile    PE      EPS      Target
+Bull          P80           28.0x   $19.79   $554
+Base          P50           25.4x   $17.51   $445
+Bear          P20           23.6x   $15.26   $360
+```
+
+**Example (hypothetical bank PB mode)**:
+```
+pb_percentiles = {p10:0.7, p25:0.9, p50:1.1, p75:1.4, p90:1.8}
+
+              Percentile    PB      BVPS     Target
+Bull          P80           1.53x   $52      $79.6
+Base          P50           1.10x   $48      $52.8
+Bear          P20           0.86x   $42      $36.1
+```
+
+**LLM's Role**: Fill `pe_percentiles` (or `pb_percentiles`), set `scenario_mode`,
+provide `fy0_gaap_eps_ttm` (or `fy0_bvps`). Python does all math.
+
+**When to use PB mode**: Company type 7 (banks), or when ROE < cost of equity
+(PB reflects book value floor better than PE for capital-intensive/negative-earnings companies).
+
+**Fallback**: If percentiles missing → legacy `pe_bull_premium/pe_bear_discount` multiplier.
 
 ## 17b: Define Three Scenarios
 

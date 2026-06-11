@@ -377,18 +377,97 @@ def load(ticker: str, cache_dir: str = None) -> Dict:
     return fetcher.fetch_all_data(ticker)
 
 
+def precheck(ticker: str):
+    """
+    Step 0 mandatory gate: check data availability BEFORE any analysis.
+    Prints a clear verdict: LOCAL_READY / IMPORTED / NO_LOCAL_DATA.
+
+    Usage: python fetch_financial_data.py --check MCD
+    """
+    fetcher = FinancialDataFetcher()
+    ticker = ticker.upper()
+    cache_dir = fetcher._ticker_cache_dir(ticker)
+
+    print(f"{'='*60}")
+    print(f"  DATA PRE-CHECK: {ticker}")
+    print(f"{'='*60}")
+    print(f"  Cache dir:    {cache_dir}")
+    print(f"  FMP data dir: {fetcher.config.get('fmp_data_dir', 'NOT CONFIGURED')}")
+
+    idx_path = cache_dir / '_index.json'
+    if idx_path.exists():
+        with open(idx_path, 'r', encoding='utf-8') as f:
+            idx = json.load(f)
+        n_files = idx.get('file_count', len(idx.get('files', {})))
+        print(f"\n  [LOCAL_READY] Cache exists: {n_files} files, imported {idx.get('cached_date', '?')}")
+        _print_data_summary(fetcher, ticker)
+        print(f"\n  >>> USE LOCAL DATA. Do NOT call MCP API.")
+        print(f"{'='*60}")
+        return True
+
+    fmp_dir = fetcher.config.get('fmp_data_dir')
+    if fmp_dir and os.path.isdir(fmp_dir):
+        print(f"\n  Cache not found. Attempting auto-import from FMP package...")
+        if fetcher._auto_import_ticker(ticker, fmp_dir):
+            print(f"  [IMPORTED] Successfully imported from FMP package.")
+            _print_data_summary(fetcher, ticker)
+            print(f"\n  >>> USE LOCAL DATA. Do NOT call MCP API.")
+            print(f"{'='*60}")
+            return True
+        else:
+            print(f"  [NO_LOCAL_DATA] {ticker} not found in FMP package at {fmp_dir}")
+    else:
+        print(f"\n  [NO_LOCAL_DATA] No cache and no fmp_data_dir configured.")
+
+    print(f"\n  >>> FALLBACK to MCP API (3yr data only). Consider importing FMP data.")
+    print(f"{'='*60}")
+    return False
+
+
+def _print_data_summary(fetcher, ticker):
+    """Print quick data coverage stats."""
+    is_ann = fetcher.get_income_statement(ticker, 'annual')
+    bs_ann = fetcher.get_balance_sheet(ticker, 'annual')
+    cf_ann = fetcher.get_cash_flow(ticker, 'annual')
+    is_q = fetcher.get_income_statement(ticker, 'quarterly')
+    ae = fetcher.get_analyst_estimates(ticker)
+
+    if is_ann:
+        print(f"  IS annual: {len(is_ann)} years ({is_ann[-1].get('fiscalYear','?')}-{is_ann[0].get('fiscalYear','?')})")
+    if bs_ann:
+        print(f"  BS annual: {len(bs_ann)} years")
+    if cf_ann:
+        print(f"  CF annual: {len(cf_ann)} years")
+    if is_q:
+        print(f"  Quarterly:  {len(is_q)} quarters")
+    if ae:
+        print(f"  Analyst est: {len(ae)} periods")
+    if is_ann and len(is_ann) >= 10:
+        print(f"  Coverage:   {len(is_ann)}yr [OK] (>10yr available)")
+    elif is_ann:
+        print(f"  Coverage:   {len(is_ann)}yr [WARN] (< 10yr)")
+
+
 if __name__ == '__main__':
     import sys
-    ticker = sys.argv[1] if len(sys.argv) > 1 else 'AAPL'
+
+    args = sys.argv[1:]
+    check_mode = '--check' in args
+    if check_mode:
+        args.remove('--check')
+
+    ticker = args[0] if args else 'AAPL'
+
+    if check_mode:
+        ok = precheck(ticker)
+        sys.exit(0 if ok else 1)
 
     fetcher = FinancialDataFetcher()
-
     print(f"Cached tickers: {fetcher.list_cached_tickers()}")
     print()
 
     data = fetcher.fetch_all_data(ticker)
 
-    # Quick verification
     print(f"\n=== {ticker} Data Summary ===")
     is_ann = data['income_statement_annual']
     if is_ann:

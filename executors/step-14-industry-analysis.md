@@ -22,6 +22,12 @@ This runs IN PARALLEL with valuation_engine.py — it does NOT need engine outpu
 DO NOT READ: forecast_output.json, valuation_output.json, full 10yr data files.
 Keep input context under 3K tokens.
 
+## LANGUAGE
+
+用中文写分析，平实直白，像跟懂投资的朋友聊天。
+短句优先。说"竞争格局在恶化"而不是"competitive dynamics are deteriorating"。
+金融术语（EV/EBITDA, TAM, ROIC, PE）保留英文不翻译，但解释要用中文讲清楚含义。
+
 ## MINDSET — Think Like an Analyst, Not a Template Filler
 
 Before writing each paragraph, ask yourself THREE questions internally:

@@ -3,11 +3,24 @@
 <instructions>
 Gather and verify ALL required financial data before any analysis begins. No analysis proceeds until data is confirmed by the user.
 
+**MANDATORY FIRST COMMAND** (run this before ANYTHING else):
+```
+python scripts/fetch_financial_data.py --check {TICKER}
+```
+This pre-check will:
+- Check if local FMP cache exists → report LOCAL_READY
+- If not, auto-import from FMP data package → report IMPORTED
+- If neither available → report NO_LOCAL_DATA (only then use MCP API)
+
+**If output says `LOCAL_READY` or `IMPORTED`: use local data ONLY. Do NOT call MCP API.**
+**If output says `NO_LOCAL_DATA`: fall back to MCP API (3yr data only).**
+
 **Data Source Priority:**
 1. **Primary**: Local FMP Premium JSON cache (`cache/{TICKER}/`) — 30yr data, instant
 2. **Fallback**: Financial Datasets MCP API — 3yr data, paid
 
 **Hard Rules:**
+- NEVER call MCP API when pre-check shows LOCAL_READY or IMPORTED
 - NEVER use the API's `free_cash_flow` field (definition opaque, values unreliable)
 - NEVER trust API's `period=ttm` directly (may sum wrong quarters)
 - ALWAYS calculate TTM manually from quarterly data

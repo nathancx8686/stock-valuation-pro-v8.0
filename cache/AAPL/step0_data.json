@@ -54,13 +54,13 @@
     "net_debt_B": 16.2
   },
   "valuation": {
-    "price": 300.23,
+    "price": 210.0,
     "price_date": "2026-05-15",
     "ltm_gaap_eps": 8.29,
-    "ltm_gaap_pe": 36.2,
-    "market_cap_B": 4433.8,
-    "ev_B": 4450.0,
-    "fcf_yield_pct": 2.91
+    "ltm_gaap_pe": 25.3,
+    "market_cap_B": 3101.3,
+    "ev_B": 3117.5,
+    "fcf_yield_pct": 4.17
   },
   "analyst_consensus": [
     {
@@ -161,5 +161,65 @@
     "exchange": "",
     "ipo_date": "1980-12-12",
     "employees": "164000"
+  },
+  "company_type": {
+    "type_id": "tech_growth",
+    "type_int": 1,
+    "label": "科技/成长 (Tech/Growth)",
+    "confidence": "MEDIUM",
+    "reasons": [
+      "sector=Technology (default)"
+    ],
+    "routing": {
+      "models": {
+        "PE": {
+          "weight": 40,
+          "anchor_range": [
+            20,
+            45
+          ],
+          "terminal_range": [
+            18,
+            35
+          ]
+        },
+        "DCF": {
+          "weight": 35,
+          "terminal_growth": [
+            2.5,
+            4.0
+          ],
+          "wacc_buffer": 0.5
+        },
+        "EV_EBITDA": {
+          "weight": 25,
+          "multiple_range": [
+            15,
+            30
+          ]
+        }
+      },
+      "excluded_models": [],
+      "required_analysis": [
+        "TAM penetration: current market share vs addressable market, growth runway remaining",
+        "Rule of 40: Revenue Growth% + FCF Margin% — above 40 = elite, 20-40 = healthy, <20 = concern",
+        "Customer economics: if SaaS, NRR/GRR/CAC payback; if hardware, ASP trend + attach rate",
+        "R&D efficiency: R&D/Rev trend vs revenue acceleration — is R&D spending translating to growth?",
+        "PE compression risk: what growth rate justifies current PE? At what growth rate does PE compress to P25?",
+        "Competitive moat durability: switching costs, platform lock-in, data network effects"
+      ],
+      "key_metrics": [
+        "revenue_cagr",
+        "gm_pct",
+        "rule_of_40",
+        "rd_pct_rev",
+        "fcf_margin",
+        "pe_vs_peg"
+      ]
+    },
+    "extra_data": {
+      "missing": [],
+      "present": []
+    }
   }
 }

@@ -28,6 +28,11 @@ OUTPUT CONTRACT:
   → Score without completed scoring process = INVALID OUTPUT. Regenerate.
   → Final output must include HANDOFF_JSON_B block.
 
+LANGUAGE:
+  用中文写所有分析文字（Evidence, Counter-evidence, Verdict 的内容），平实直白。
+  金融术语（switching cost, network effect, ROIC, GM）保留英文不翻译，但解释用中文。
+  表格 header、评分（0/1/2）和 HANDOFF JSON key/value 仍用英文。
+
 ---
 
 ## TOKEN-LEVEL FORMAT LOCK
